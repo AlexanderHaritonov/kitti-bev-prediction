@@ -3,7 +3,8 @@
 Parked cars should be dots. A labeled track is parked if all its positions stay within PARKED_SPREAD of their mean.
 The parked panels show each parked car's positions around their mean, at true scale, with a DOT_RMS circle.
 With a frame, the map also shows each car at that frame as its box, and the predictions made at that frame.
-Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Cars at the frame and predictions in their track's color.
+Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Track labels, cars at the frame and predictions
+in their track's color.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
 
@@ -58,20 +59,22 @@ MUTED_COLOR = "#898781"
 GRID_COLOR = "#d5d3cc"
 AXIS_COLOR = "#c3c2b7"
 
-# Marks, in points. The HTML legend uses the same values.
-TRACK_LINE_WIDTH = 0.6
-TRACK_DOT_SIZE = 1.2  # diameter
-TRACK_LABEL_SIZE = 6
+# Marks, in points. On the site 1 point is 1 screen pixel at every zoom. The HTML legend uses the same values.
+TRACK_LINE_WIDTH = 2.0
+TRACK_DOT_SIZE = 6.0  # diameter
+TRACK_LABEL_SIZE = 11
 TRACK_LABEL_OFFSET = 3.0  # up and right of the track end
 CAR_LINE_WIDTH = 1.0  # box outline and the line to the nose
 CAR_FILL_OPACITY = 0.25
-MU_LINE_WIDTH = 1.2
-SIGMA_LINE_WIDTH = 0.5
+MU_LINE_WIDTH = 3.0  # wider than the track, so it shows on its own track
+SIGMA_LINE_WIDTH = 1.5
 SIGMA_OPACITY = 0.7
 TRUE_FUTURE_LINE_WIDTH = 0.9
 TRUE_FUTURE_DASH = (3.0, 2.0)  # dash, gap
 PANEL_DOT_SIZE = 1.5  # diameter
 DOT_CIRCLE_LINE_WIDTH = 0.6
+THUMBNAIL_TRACK_LINE_WIDTH = 0.6  # thin: the whole drive in a small picture
+THUMBNAIL_TRACK_DOT_SIZE = 1.2  # diameter
 
 
 # Geometry: numpy only, no plotting
@@ -259,13 +262,14 @@ def track_colors(tracks: list[VehicleTrack]) -> dict[int, str]:
     return colors
 
 
-def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str], with_labels: bool):
-    """All tracks from start to end: a dot per frame on a thin line. Labels: the track id at the last position."""
+def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
+                line_width: float, dot_size: float, with_labels: bool):
+    """All tracks from start to end: a dot per frame on a line. Labels: the track id at the last position."""
     for track in tracks:
         color = colors[track.track_id]
         xy = track.positions[:, :2]
-        axes.plot(xy[:, 0], xy[:, 1], color=color, linewidth=TRACK_LINE_WIDTH,
-                  marker="o", markersize=TRACK_DOT_SIZE, markeredgewidth=0)
+        axes.plot(xy[:, 0], xy[:, 1], color=color, linewidth=line_width,
+                  marker="o", markersize=dot_size, markeredgewidth=0)
         if not with_labels:
             continue
         if track.object_type == "Ego":
@@ -273,7 +277,7 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str], 
         else:
             label = str(track.track_id)
         axes.annotate(label, xy=(xy[-1, 0], xy[-1, 1]), xytext=(TRACK_LABEL_OFFSET, TRACK_LABEL_OFFSET),
-                      textcoords="offset points", fontsize=TRACK_LABEL_SIZE, color=TEXT_COLOR)
+                      textcoords="offset points", fontsize=TRACK_LABEL_SIZE, color=color)
 
 
 def draw_cars_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
@@ -357,12 +361,16 @@ def map_height(tracks: list[VehicleTrack]) -> float:
 
 @dataclass
 class MapSvg:
-    """SVG text of a map and the area it shows, in m."""
+    """SVG text of a map, the area it shows, and the box of the scene, in m."""
     svg: str
     x_min: float
     x_max: float
     y_min: float
     y_max: float
+    scene_x_min: float  # box of everything drawn: tracks, cars at the frame, predictions; not the labels
+    scene_x_max: float
+    scene_y_min: float
+    scene_y_max: float
 
 
 def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
@@ -379,7 +387,7 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
         axes.set_aspect("equal", adjustable="datalim")
         axes.axis("off")
     colors = track_colors(tracks)
-    draw_tracks(axes, tracks, colors, with_labels=True)
+    draw_tracks(axes, tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
     if frame is not None:
         draw_cars_at_frame(axes, tracks, frame, colors)
         draw_predictions(axes, predictions_world, colors)
@@ -387,7 +395,9 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
     # read the limits after drawing: the equal aspect changes them while drawing
     x_min, x_max = axes.get_xlim()
     y_min, y_max = axes.get_ylim()
-    return MapSvg(svg, float(x_min), float(x_max), float(y_min), float(y_max))
+    scene = axes.dataLim  # box of all lines and fills
+    return MapSvg(svg, float(x_min), float(x_max), float(y_min), float(y_max),
+                  float(scene.xmin), float(scene.xmax), float(scene.ymin), float(scene.ymax))
 
 
 def parked_panels_svg(parked: list[VehicleTrack]) -> str:
@@ -412,7 +422,8 @@ def write_thumbnail_png(png_path: str, tracks: list[VehicleTrack]) -> tuple[int,
     axes = figure.add_axes((0, 0, 1, 1))
     axes.set_aspect("equal", adjustable="datalim")
     axes.axis("off")
-    draw_tracks(axes, tracks, track_colors(tracks), with_labels=False)
+    draw_tracks(axes, tracks, track_colors(tracks), THUMBNAIL_TRACK_LINE_WIDTH, THUMBNAIL_TRACK_DOT_SIZE,
+                with_labels=False)
     figure.savefig(png_path, dpi=THUMBNAIL_DPI)
     return round(THUMBNAIL_WIDTH * THUMBNAIL_DPI), round(THUMBNAIL_HEIGHT * THUMBNAIL_DPI)
 

@@ -33,7 +33,7 @@ SVG_PAN_ZOOM_URL = "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan
 
 SWATCH_WIDTH = 28  # px
 SWATCH_HEIGHT = 14  # px
-LEGEND_SCALE = 2.0  # px per point of the plot marks, so the colors are easy to see
+LEGEND_SCALE = 1.0  # px per point of the plot marks: the swatches show the marks at their size on the map
 
 
 # Legend: data for the macros in legend.html. Sizes in px.

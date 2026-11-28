@@ -3,13 +3,15 @@
 {% block title %}{{ label }}: world BEV{% endblock %}
 {% block body %}
 <div class="map-page">
-<p><a href="../index.html">All drives</a></p>
+<div class="page-head">
 {% if frame is none %}
-<h1>{{ label }}<span class="subtitle">: no samples, so no predictions</span></h1>
+<h1>{{ label | capitalize }}. No samples, so no predictions.</h1>
 {% else %}
-<h1>{{ label }}<span class="subtitle">, frame {{ frame }}: {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }},
-{{ prediction_count }} {{ predictor }} prediction{{ "" if prediction_count == 1 else "s" }}</span></h1>
+<h1>{{ label | capitalize }}. Frame {{ frame }} with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible,
+{{ prediction_count }} {{ predictor | capitalize }} prediction{{ "" if prediction_count == 1 else "s" }}.</h1>
 {% endif %}
+<a href="../index.html">All drives</a>
+</div>
 {{ legend(legend_entries, swatch_width, swatch_height) }}
 <div class="map-layout">
   <span class="axis-label y-label">y North (m)</span>
@@ -18,6 +20,8 @@
     <svg id="map-grid"></svg>
     <div id="map" data-x-min="{{ map_area.x_min }}" data-x-max="{{ map_area.x_max }}"
          data-y-min="{{ map_area.y_min }}" data-y-max="{{ map_area.y_max }}"
+         data-scene-x-min="{{ map_area.scene_x_min }}" data-scene-x-max="{{ map_area.scene_x_max }}"
+         data-scene-y-min="{{ map_area.scene_y_min }}" data-scene-y-max="{{ map_area.scene_y_max }}"
          data-label-offset="{{ label_offset }}"
          {%- if ego_xy is not none %} data-ego-x="{{ ego_xy[0] }}" data-ego-y="{{ ego_xy[1] }}"{% endif %}>
       {{- map_svg | safe }}</div>

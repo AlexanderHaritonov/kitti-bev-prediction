@@ -3,8 +3,7 @@
 body { margin: 0; padding: 16px; background: #f9f9f7; color: #0b0b0b;
        font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
 main { max-width: 1100px; margin: 0 auto; }
-h1 { font-size: 22px; margin: 8px 0; }
-h1 .subtitle { font-size: 15px; font-weight: 400; color: #52514e; }
+h1 { font-size: 22px; font-weight: 400; margin: 8px 0; }
 h2 { font-size: 17px; margin: 24px 0 4px; }
 p { margin: 4px 0; color: #52514e; }
 a { color: #2a78d6; }
@@ -23,11 +22,15 @@ a { color: #2a78d6; }
 
 /* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+/* heading on the left, "All drives" on the right */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
 
 /* Map with axes and grid: map_zoom.js draws them on every pan and zoom */
-/* flex-basis 0: the height comes from the free space, not from the SVG's own height. 340px = the rows' smallest sizes */
-.map-layout { flex: 1 1 0; min-height: 340px; display: grid; grid-template-columns: 18px 48px minmax(0, 1fr);
-              grid-template-rows: minmax(300px, 1fr) 22px 18px; }
+/* The map takes 2/3 of the width; "x East (m)" is right of the x axis */
+/* flex-basis 0: the height comes from the free space, not from the SVG's own height. 322px = the rows' smallest sizes */
+.map-layout { flex: 1 1 0; min-height: 322px; display: grid;
+              grid-template-columns: 18px 48px minmax(0, 2fr) minmax(0, 1fr);
+              grid-template-rows: minmax(300px, 1fr) 22px; }
 .map-area { grid-row: 1; grid-column: 3; position: relative; }
 #map { position: relative; height: 100%; }  /* above the grid */
 #map-grid { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
@@ -35,7 +38,13 @@ a { color: #2a78d6; }
 #x-axis { grid-row: 2; grid-column: 3; width: 100%; height: 100%; }
 .axis-label { font-size: 12px; color: #52514e; text-align: center; line-height: 18px; }
 .y-label { grid-row: 1; grid-column: 1; writing-mode: vertical-rl; transform: rotate(180deg); }
-.x-label { grid-row: 3; grid-column: 3; }
+.x-label { grid-row: 2; grid-column: 4; text-align: left; padding-left: 8px; line-height: 26px; }  /* level with the tick numbers */
+/* Narrow screens: the map takes the whole width, "x East (m)" below the x axis */
+@media (max-width: 700px) {
+  .map-layout { min-height: 340px; grid-template-columns: 18px 48px minmax(0, 1fr);
+                grid-template-rows: minmax(300px, 1fr) 22px 18px; }
+  .x-label { grid-row: 3; grid-column: 3; text-align: center; padding-left: 0; line-height: 18px; }
+}
 .axis text { fill: #898781; font-size: 11px; }
 .tick-line { stroke: #c3c2b7; stroke-width: 1; }
 .grid-line { stroke: #d5d3cc; stroke-width: 1; }

@@ -1,18 +1,26 @@
 // Zoom and pan of the map on a drive page, with svg-pan-zoom.
-// Lines keep their width on screen (style.css). Dots keep their size: on every zoom, each dot shape shrinks by the zoom.
+// Mark sizes in the SVG are screen pixels at every zoom.
+// Lines: style.css. Dots: on every zoom, each dot shape shrinks by the real zoom (screen px per SVG unit).
 // matplotlib draws all dots of a line from one shape in <defs>; a CSS transform on it does not reach the dots in Chrome.
-// Track labels keep their size too: each label shrinks by the zoom around the track end.
+// Track labels: each label shrinks by the real zoom around the track end.
+// The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
 var START_VIEW_METRES = 60;  // at the start the shorter side of the map shows this much
+var SCENE_MARGIN_METRES = 10;
 
 var mapElement = document.getElementById("map");
 var map = mapElement.querySelector("svg");
 var xMin = Number(mapElement.dataset.xMin);
 var xMax = Number(mapElement.dataset.xMax);
 var yMax = Number(mapElement.dataset.yMax);
+// the box the view stays in
+var boxLeft = Number(mapElement.dataset.sceneXMin) - SCENE_MARGIN_METRES;
+var boxRight = Number(mapElement.dataset.sceneXMax) + SCENE_MARGIN_METRES;
+var boxBottom = Number(mapElement.dataset.sceneYMin) - SCENE_MARGIN_METRES;
+var boxTop = Number(mapElement.dataset.sceneYMax) + SCENE_MARGIN_METRES;
 var hasEgo = "egoX" in mapElement.dataset;  // no ego position: drives without samples
 var egoX = Number(mapElement.dataset.egoX);
 var egoY = Number(mapElement.dataset.egoY);
@@ -38,14 +46,18 @@ for (var i = 0; i < labelGroups.length; i++) {
     labelScales.push(scale.a);
 }
 
-// Dots and labels the same size on screen at every zoom.
-function keepMarkSizes(zoom) {
+// Dots and labels the same size on screen at every zoom: 1 SVG unit is 1 screen pixel.
+function keepMarkSizes() {
+    if (panZoom === null) {
+        return;
+    }
+    var scale = 1 / panZoom.getSizes().realZoom;
     for (var i = 0; i < dotShapes.length; i++) {
-        dotShapes[i].setAttribute("transform", "scale(" + 1 / zoom + ")");
+        dotShapes[i].setAttribute("transform", "scale(" + scale + ")");
     }
     for (var j = 0; j < labelGroups.length; j++) {
         labelGroups[j].setAttribute("transform",
-            "translate(" + labelEndsX[j] + " " + labelEndsY[j] + ") scale(" + 1 / zoom + ") " +
+            "translate(" + labelEndsX[j] + " " + labelEndsY[j] + ") scale(" + scale + ") " +
             "translate(" + labelOffset + " " + -labelOffset + ") scale(" + labelScales[j] + " " + -labelScales[j] + ")");
     }
 }
@@ -105,6 +117,41 @@ function currentPixelsPerMetre() {
     var sizes = panZoom.getSizes();
     // the map SVG fills its axes, so its viewBox width is xMax - xMin metres
     return sizes.realZoom * sizes.viewBox.width / (xMax - xMin);
+}
+
+// Zoom out at most until the whole box fits into the map. Again after every resize.
+function setZoomLimit() {
+    var sizes = panZoom.getSizes();
+    // zoom 1 of svg-pan-zoom: the whole SVG fits into the map
+    var fitPixelsPerMetre = Math.min(sizes.width / sizes.viewBox.width, sizes.height / sizes.viewBox.height) *
+                            sizes.viewBox.width / (xMax - xMin);
+    var smallestPixelsPerMetre = Math.min(sizes.width / (boxRight - boxLeft), sizes.height / (boxTop - boxBottom));
+    panZoom.setMinZoom(smallestPixelsPerMetre / fitPixelsPerMetre);
+}
+
+// The pan that keeps the view inside the box. Where the box is narrower than the view, the box is in the middle.
+function panInsideBox(oldPan, newPan) {
+    if (panZoom === null) {
+        return newPan;
+    }
+    var sizes = panZoom.getSizes();
+    var pixelsPerMetre = currentPixelsPerMetre();
+    var viewWidthMetres = sizes.width / pixelsPerMetre;
+    var viewHeightMetres = sizes.height / pixelsPerMetre;
+
+    var leftMetres = xMin - newPan.x / pixelsPerMetre;
+    if (viewWidthMetres >= boxRight - boxLeft) {
+        leftMetres = (boxLeft + boxRight) / 2 - viewWidthMetres / 2;
+    } else {
+        leftMetres = Math.min(Math.max(leftMetres, boxLeft), boxRight - viewWidthMetres);
+    }
+    var topMetres = yMax + newPan.y / pixelsPerMetre;
+    if (viewHeightMetres >= boxTop - boxBottom) {
+        topMetres = (boxBottom + boxTop) / 2 + viewHeightMetres / 2;
+    } else {
+        topMetres = Math.max(Math.min(topMetres, boxTop), boxBottom + viewHeightMetres);
+    }
+    return { x: (xMin - leftMetres) * pixelsPerMetre, y: (topMetres - yMax) * pixelsPerMetre };
 }
 
 // The ego car in the middle, START_VIEW_METRES on the shorter side.
@@ -173,6 +220,7 @@ panZoom = svgPanZoom(map, {
     minZoom: 1,
     maxZoom: 200,
     zoomScaleSensitivity: 0.3,
+    beforePan: panInsideBox,
     onZoom: keepMarkSizes,
     onUpdatedCTM: function () {
         if (panZoom !== null) {
@@ -180,11 +228,15 @@ panZoom = svgPanZoom(map, {
         }
     }
 });
+setZoomLimit();
 showStartView();
+keepMarkSizes();
 drawAxes();
 
 window.addEventListener("resize", function () {
     panZoom.resize();
+    setZoomLimit();
     showStartView();
+    keepMarkSizes();
     drawAxes();
 });
