@@ -1,9 +1,11 @@
-"""World BEV map of one drive: all tracks from above, in the drive's world frame (x East, y North).
+"""World BEV map of one drive from above, in the drive's world frame (x East, y North).
 
+Two views. Drive view: the ego and moving tracks, each parked car as one box at its mean position and mean yaw.
+Frame view: only the cars at one frame, as their boxes, the tracks of the ego and moving ones, and the predictions
+made at that frame.
 Parked cars should be dots. A labeled track is parked if all its positions stay within PARKED_SPREAD of their mean.
 The parked panels show each parked car's positions around their mean, at true scale, with a DOT_RMS circle.
-With a frame, the map also shows each car at that frame as its box, and the predictions made at that frame.
-Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Track labels, cars at the frame and predictions
+Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Track labels, car boxes and predictions
 in their track's color.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
@@ -148,22 +150,29 @@ def drive_summary(tracks: list[VehicleTrack]) -> DriveSummary:
 
 
 @dataclass
-class CarAtFrame:
-    """One vehicle at one frame, in the world."""
+class CarPose:
+    """One vehicle at one position and heading, in the world."""
     track: VehicleTrack
     xy: np.ndarray  # (2,)
     yaw: float  # radians, counter-clockwise from East
 
 
-def cars_at_frame(tracks: list[VehicleTrack], frame: int) -> list[CarAtFrame]:
+def cars_at_frame(tracks: list[VehicleTrack], frame: int) -> list[CarPose]:
     """Every track that has this frame, with its position and yaw there."""
     cars = []
     for track in tracks:
         if frame < track.frames[0] or frame > track.frames[-1]:
             continue
         index = frame - track.frames[0]  # frames of a track are consecutive
-        cars.append(CarAtFrame(track=track, xy=track.positions[index, :2], yaw=float(track.yaws[index])))
+        cars.append(CarPose(track=track, xy=track.positions[index, :2], yaw=float(track.yaws[index])))
     return cars
+
+
+def parked_pose(track: VehicleTrack) -> CarPose:
+    """A parked car at its mean position, with its mean yaw (mean of the directions)."""
+    mean_xy = track.positions[:, :2].mean(axis=0)
+    mean_yaw = math.atan2(float(np.sin(track.yaws).mean()), float(np.cos(track.yaws).mean()))
+    return CarPose(track=track, xy=mean_xy, yaw=mean_yaw)
 
 
 def car_size(track: VehicleTrack) -> tuple[float, float]:
@@ -173,7 +182,7 @@ def car_size(track: VehicleTrack) -> tuple[float, float]:
     return track.length, track.width
 
 
-def box_corners(car: CarAtFrame) -> np.ndarray:
+def box_corners(car: CarPose) -> np.ndarray:
     """(5, 2): corners of the car's box from above: front left, front right, rear right, rear left, front left again."""
     length, width = car_size(car.track)
     forward = np.array([math.cos(car.yaw), math.sin(car.yaw)]) * length / 2
@@ -185,7 +194,7 @@ def box_corners(car: CarAtFrame) -> np.ndarray:
     return np.array([front_left, front_right, rear_right, rear_left, front_left])
 
 
-def nose_segment(car: CarAtFrame) -> np.ndarray:
+def nose_segment(car: CarPose) -> np.ndarray:
     """(2, 2): the car's position, and the middle of the box's front edge."""
     length, width = car_size(car.track)
     nose = car.xy + np.array([math.cos(car.yaw), math.sin(car.yaw)]) * length / 2
@@ -262,6 +271,16 @@ def track_colors(tracks: list[VehicleTrack]) -> dict[int, str]:
     return colors
 
 
+def draw_track_label(axes: Axes, track: VehicleTrack, xy: np.ndarray, color: str):
+    """The track id, "ego" for the ego car, up and right of xy."""
+    if track.object_type == "Ego":
+        label = "ego"
+    else:
+        label = str(track.track_id)
+    axes.annotate(label, xy=(xy[0], xy[1]), xytext=(TRACK_LABEL_OFFSET, TRACK_LABEL_OFFSET),
+                  textcoords="offset points", fontsize=TRACK_LABEL_SIZE, color=color)
+
+
 def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
                 line_width: float, dot_size: float, with_labels: bool):
     """All tracks from start to end: a dot per frame on a line. Labels: the track id at the last position."""
@@ -270,19 +289,13 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
         xy = track.positions[:, :2]
         axes.plot(xy[:, 0], xy[:, 1], color=color, linewidth=line_width,
                   marker="o", markersize=dot_size, markeredgewidth=0)
-        if not with_labels:
-            continue
-        if track.object_type == "Ego":
-            label = "ego"
-        else:
-            label = str(track.track_id)
-        axes.annotate(label, xy=(xy[-1, 0], xy[-1, 1]), xytext=(TRACK_LABEL_OFFSET, TRACK_LABEL_OFFSET),
-                      textcoords="offset points", fontsize=TRACK_LABEL_SIZE, color=color)
+        if with_labels:
+            draw_track_label(axes, track, xy[-1], color)
 
 
-def draw_cars_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
-    """Each car at the frame: its box from above, lightly filled, and a line from its position to the nose."""
-    for car in cars_at_frame(tracks, frame):
+def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str]):
+    """Each car: its box from above, lightly filled, and a line from its position to the nose."""
+    for car in cars:
         color = colors[car.track.track_id]
         corners = box_corners(car)
         nose = nose_segment(car)
@@ -305,6 +318,37 @@ def draw_predictions(axes: Axes, predictions: list[PredictionInWorld], colors: d
             for ellipse in prediction.ellipses:
                 axes.plot(ellipse[:, 0], ellipse[:, 1], color=color, linewidth=SIGMA_LINE_WIDTH,
                           alpha=SIGMA_OPACITY)
+
+
+def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str]):
+    """The whole drive: the ego and moving tracks, each parked car as one box at its mean pose, without dots."""
+    moving_tracks = []  # and the ego track
+    parked_cars = []
+    for track in tracks:
+        if is_parked(track):
+            parked_cars.append(parked_pose(track))
+        else:
+            moving_tracks.append(track)
+    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
+    draw_car_boxes(axes, parked_cars, colors)
+    for car in parked_cars:
+        draw_track_label(axes, car.track, car.xy, colors[car.track.track_id])
+
+
+def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int,
+                    predictions_world: list[PredictionInWorld], colors: dict[int, str]):
+    """Only the cars at the frame: their boxes, the predictions, and the whole tracks of the ego and moving cars.
+    Parked cars without dots, their label at the box."""
+    cars = cars_at_frame(tracks, frame)
+    moving_tracks = []  # and the ego track
+    for car in cars:
+        if is_parked(car.track):
+            draw_track_label(axes, car.track, car.xy, colors[car.track.track_id])
+        else:
+            moving_tracks.append(car.track)
+    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
+    draw_car_boxes(axes, cars, colors)
+    draw_predictions(axes, predictions_world, colors)
 
 
 def draw_parked_panel(axes: Axes, track: VehicleTrack):
@@ -367,37 +411,64 @@ class MapSvg:
     x_max: float
     y_min: float
     y_max: float
-    scene_x_min: float  # box of everything drawn: tracks, cars at the frame, predictions; not the labels
+    scene_x_min: float  # box of everything drawn in both views: tracks, boxes, predictions; not the labels
     scene_x_max: float
     scene_y_min: float
     scene_y_max: float
 
 
-def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
-                  predictions_world: list[PredictionInWorld], with_axes: bool) -> MapSvg:
-    """The map of one drive as SVG. With a frame, also the cars at that frame and the predictions.
-    Without axes: the map fills the whole SVG, transparent background, no ticks, no grid."""
-    if with_axes:
-        figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), layout="constrained", facecolor=SURFACE_COLOR)
-        axes = figure.add_subplot()
-        style_map_axes(axes)
-    else:
-        figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
-        axes = figure.add_axes((0.0, 0.0, 1.0, 1.0))
-        axes.set_aspect("equal", adjustable="datalim")
-        axes.axis("off")
+def site_map_axes(figure: Figure, gid: str) -> Axes:
+    """Axes that fill the whole figure: transparent, no ticks, no grid. gid is the id of its group in the SVG."""
+    axes = figure.add_axes((0.0, 0.0, 1.0, 1.0))
+    axes.set_gid(gid)
+    axes.set_aspect("equal", adjustable="datalim")
+    axes.axis("off")
+    return axes
+
+
+def site_map_svg(tracks: list[VehicleTrack], frame: int | None,
+                 predictions_world: list[PredictionInWorld]) -> MapSvg:
+    """The map of one drive for the site, as SVG with one group per view, on top of each other:
+    axes_drive with the drive view, and with a frame also axes_frame with the frame view.
+    Both show the same area, so the page can show one of them and switch without moving the map."""
+    figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
     colors = track_colors(tracks)
-    draw_tracks(axes, tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
+    drive_axes = site_map_axes(figure, "axes_drive")
+    draw_drive_view(drive_axes, tracks, colors)
+    frame_axes = None
     if frame is not None:
-        draw_cars_at_frame(axes, tracks, frame, colors)
-        draw_predictions(axes, predictions_world, colors)
+        frame_axes = site_map_axes(figure, "axes_frame")
+        draw_frame_view(frame_axes, tracks, frame, predictions_world, colors)
+        # same area in both views: each axes also takes the data box of the other
+        drive_box = drive_axes.dataLim.frozen()
+        drive_axes.update_datalim(frame_axes.dataLim.corners())
+        frame_axes.update_datalim(drive_box.corners())
     svg = svg_text(figure)
     # read the limits after drawing: the equal aspect changes them while drawing
-    x_min, x_max = axes.get_xlim()
-    y_min, y_max = axes.get_ylim()
-    scene = axes.dataLim  # box of all lines and fills
+    x_min, x_max = drive_axes.get_xlim()
+    y_min, y_max = drive_axes.get_ylim()
+    if frame_axes is not None:
+        frame_limits = list(frame_axes.get_xlim()) + list(frame_axes.get_ylim())
+        if not np.allclose(frame_limits, [x_min, x_max, y_min, y_max]):
+            raise ValueError(f"the views show different areas: drive {[x_min, x_max, y_min, y_max]}, "
+                             f"frame {frame_limits}")
+    scene = drive_axes.dataLim  # box of all lines and fills of both views
     return MapSvg(svg, float(x_min), float(x_max), float(y_min), float(y_max),
                   float(scene.xmin), float(scene.xmax), float(scene.ymin), float(scene.ymax))
+
+
+def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
+                  predictions_world: list[PredictionInWorld]) -> str:
+    """The map of one drive as SVG with axes, for plots/. Without a frame the drive view, with a frame the frame view."""
+    figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), layout="constrained", facecolor=SURFACE_COLOR)
+    axes = figure.add_subplot()
+    style_map_axes(axes)
+    colors = track_colors(tracks)
+    if frame is None:
+        draw_drive_view(axes, tracks, colors)
+    else:
+        draw_frame_view(axes, tracks, frame, predictions_world, colors)
+    return svg_text(figure)
 
 
 def parked_panels_svg(parked: list[VehicleTrack]) -> str:
@@ -460,7 +531,8 @@ def print_parked_table(parked: list[VehicleTrack]):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--drive", default=TEST_DRIVES[0], help=f"drive to plot (default: {TEST_DRIVES[0]})")
-    parser.add_argument("--frame", type=int, default=None, help="also show the cars at this frame")
+    parser.add_argument("--frame", type=int, default=None,
+                        help="show only the cars at this frame (frame view), not the whole drive")
     parser.add_argument("--predictor", default=None,
                         help="also show the predictions made at --frame, from predictions/<predictor>_<split>.npz")
     args = parser.parse_args()
@@ -490,7 +562,7 @@ def main():
     os.makedirs(PLOTS_DIR, exist_ok=True)
     map_path = os.path.join(PLOTS_DIR, name + ".svg")
     with open(map_path, "w") as f:
-        f.write(world_bev_svg(tracks, args.frame, predictions_world, with_axes=True).svg)
+        f.write(world_bev_svg(tracks, args.frame, predictions_world))
     print(f"wrote {map_path}")
     if len(parked) > 0:
         panels_path = os.path.join(PLOTS_DIR, f"world_bev_{args.drive}_parked.svg")

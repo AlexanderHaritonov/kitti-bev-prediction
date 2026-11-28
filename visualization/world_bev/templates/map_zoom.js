@@ -5,6 +5,7 @@
 // Track labels: each label shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
+// Mode switch: the map SVG has one group per mode, both show the same area; style.css hides the other one.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
@@ -240,3 +241,21 @@ window.addEventListener("resize", function () {
     keepMarkSizes();
     drawAxes();
 });
+
+// "drive": the whole drive. "frame": the cars at the frame with the predictions. The view stays where it is.
+var mapPage = document.querySelector(".map-page");
+var modeButtons = document.querySelectorAll(".mode-switch button");
+
+function showMode(mode) {
+    mapPage.dataset.mode = mode;
+    for (var i = 0; i < modeButtons.length; i++) {
+        var pressed = modeButtons[i].dataset.mode === mode;
+        modeButtons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
+    }
+}
+
+for (var m = 0; m < modeButtons.length; m++) {
+    modeButtons[m].addEventListener("click", function (event) {
+        showMode(event.currentTarget.dataset.mode);
+    });
+}

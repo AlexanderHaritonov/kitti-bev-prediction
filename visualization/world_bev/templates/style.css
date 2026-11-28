@@ -22,8 +22,18 @@ a { color: #2a78d6; }
 
 /* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
-/* heading on the left, "All drives" on the right */
+/* heading with the mode switch on the left, "All drives" on the right */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
+
+/* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has one group per mode */
+.map-page[data-mode="drive"] .frame-only, .map-page[data-mode="drive"] #axes_frame { display: none; }
+.map-page[data-mode="frame"] .drive-only, .map-page[data-mode="frame"] #axes_drive { display: none; }
+.mode-switch { display: inline-flex; vertical-align: 3px; margin: 0 6px; }  /* in the title line, after the name */
+.mode-switch button { font: inherit; font-size: 13px; padding: 2px 10px; cursor: pointer;
+                      border: 1px solid #c3c2b7; background: #fcfcfb; color: #52514e; }
+.mode-switch button:first-child { border-radius: 4px 0 0 4px; border-right: none; }
+.mode-switch button:last-child { border-radius: 0 4px 4px 0; }
+.mode-switch button[aria-pressed="true"] { background: #52514e; border-color: #52514e; color: #fcfcfb; }
 
 /* Map with axes and grid: map_zoom.js draws them on every pan and zoom */
 /* The map takes 2/3 of the width; "x East (m)" is right of the x axis */

@@ -1,6 +1,7 @@
 # World BEV website
 
-A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable SVG of one frame with Kalman predictions.
+A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
+the whole drive, and one frame with Kalman predictions.
 The legend and all text are HTML, not part of the SVG.
 
 ## Files
@@ -19,8 +20,12 @@ All in `visualization/world_bev/`. Run from the project folder:
 - Line widths, dot sizes and the dash pattern become named constants next to the colors. The HTML legend uses the same values.
   They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 6 px, labels 11 px, μ 3 px, 1σ 1.5 px.
   μ is wider than the track, so it shows on its own track.
-- `world_bev_svg(tracks, frame, predictions_world, with_axes)` → `MapSvg`: SVG text and the area it shows (m). Tracks, cars at the frame, predictions. No title, no legend.
-  Site: `with_axes=False`, the map fills the SVG, no ticks, no grid, transparent. `plots/`: with axes.
+- Two views. `draw_drive_view`: the ego and moving tracks, each parked car as one box at its mean position and mean yaw (`parked_pose`), no dots.
+  `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them, the predictions. Parked cars without dots.
+  Parked cars have their label at the box. Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
+- `site_map_svg(tracks, frame, predictions_world)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
+  One axes per view on top of each other, as groups `axes_drive` and `axes_frame` (only with a frame). Each axes also takes the other's data box, so both show the same area; if not, it stops.
+- `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view.
 - `parked_panels_svg(parked_tracks)` → SVG text: the strip of parked panels. A separate SVG, so it does not zoom with the map.
 - Both return text, not a file: the site puts it into the page, `main` writes it to `plots/`.
 - `write_thumbnail_png(png_path, tracks)`: the whole drive, no axes, no text, about 400 px wide.
@@ -44,12 +49,13 @@ All in `visualization/world_bev/`. Run from the project folder:
 - `track_colors(tracks)`: track id → color, for the drawing functions.
 - No yellow and magenta: too little contrast on stone. The order keeps tracks next in id order apart, also for colorblind readers.
 - Track labels in aqua, orange and parked gray have low contrast on stone (2.3 to 3 : 1; text normally needs 4.5 : 1).
-- Legend: "moving vehicles" shows the first three colors. μ, 1σ and "vehicle at the frame" have gray swatches, the tooltip says "in the vehicle's color".
+- Legend: "moving vehicles" shows the first three colors. μ and 1σ have gray swatches, the tooltip says "in the vehicle's color".
+  No legend entries for parked cars and car boxes: the boxes explain themselves.
 - Parked panels: dots gray, the dashed 0.2 m circle dark gray.
 
-## Vehicles at the frame
+## Vehicle boxes
 
-- Each vehicle at the frame is its box from above, at true size: outline and a light fill (`CAR_FILL_OPACITY`) in its color, and a line from its position (the middle of the box) to the middle of the front edge.
+- Each vehicle at the frame (frame view) and each parked car (drive view) is its box from above, at true size: outline and a light fill (`CAR_FILL_OPACITY`) in its color, and a line from its position (the middle of the box) to the middle of the front edge.
 - The box zooms with the map; its lines keep their width on screen. Track dots stay dots.
 - Size: `VehicleTrack.length`, `width`, from the `l`, `w` columns. Ego: VW Passat B6, 4.765 × 1.82 m, written into the CSV by `data_prep/transform_vehicle_poses_to_world.py`.
   A track without a size gets `DEFAULT_CAR_LENGTH` × `DEFAULT_CAR_WIDTH` (4.0 × 1.6 m).
@@ -59,9 +65,10 @@ All in `visualization/world_bev/`. Run from the project folder:
 - No HTML in Python: the text and markup are in the templates, Python passes data.
 - Legend, one function per entry, each returns a `LegendEntry` (label, swatch lines, dots, ellipses; px) in the plot's colors and line widths,
   at their size on the map (`LEGEND_SCALE` 1):
-  `legend_ego()`, `legend_moving()`, `legend_parked()`, `legend_car_at_frame()`, `legend_mu(predictor)`, `legend_sigma(predictor)`, `legend_true_future()`.
+  `legend_ego()`, `legend_moving()`, `legend_mu(predictor)`, `legend_sigma(predictor)`, `legend_true_future()`.
+  `drive_legend_entries()`: ego, moving. `frame_legend_entries(predictor, with_sigma)`: also μ, 1σ, true future.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
-- `drive.html`: name and track count, frame line, legend, the map SVG inlined and zoomable, the parked panels below.
+- `drive.html`: title, mode switch, legend per mode, the map SVG inlined and zoomable, the parked panels below.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
 - `main`: loops over all drives, picks the frame, renders the pages, copies `style.css` and `map_zoom.js`.
 
@@ -86,8 +93,11 @@ site/world_bev/thumbnails/drive_<number>.png
   A CSS transform on those shapes did not reach the dots in Chrome; the `transform` attribute does.
   Track labels: matplotlib writes each as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
   around the track end; the end is (x, y) minus `TRACK_LABEL_OFFSET` (`data-label-offset` on `#map`).
+- Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
+  The switch "Whole drive | Frame 67" is in the title line, right after the drive name; JS sets `data-mode` and `aria-pressed`. Both groups show the same area, so the view stays where it is.
+  Page load: frame mode. Drives without samples: drive mode only, no switch.
 - Zoom and drag limit: the view stays inside the scene's box plus 10 m (`SCENE_MARGIN_METRES` in JS).
-  The box is everything drawn without the labels (matplotlib's `dataLim`), `data-scene-*` on `#map`.
+  The box is everything drawn in both views without the labels (matplotlib's `dataLim`), `data-scene-*` on `#map`. The same box in both modes.
   Zoomed out at most, the whole box fits into the map. Where the box is narrower than the view, it stays in the middle.
   The smallest zoom is set again after every resize; svg-pan-zoom's `beforePan` corrects every pan.
 - Start view (load, refresh, window resize): the ego car at the frame in the middle, 60 m on the shorter side (`START_VIEW_METRES` in JS).
@@ -97,11 +107,12 @@ site/world_bev/thumbnails/drive_<number>.png
   On every pan and zoom (`onUpdatedCTM`), JS works out the visible metres from the map limits (`data-` attributes on `#map`) and redraws ticks and grid lines,
   one step of 1, 2 or 5 × 10ⁿ m, at least 80 px apart.
 - Drive page height: the top (heading, legend, map with axes, hint) fills the window, the map takes the height left, at least 300 px.
-  The heading line has "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
+  The heading line has the mode switch after the drive name and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
   The parked panels are below, one scroll down; a link under the map ("Parked cars: 6 of 7 under 0.2 m RMS ↓") leads there.
 - Names: "drive 0011". Index cards: track count and frame, no split.
-  Drive page: name, frame and counts in one line, "Drive 0023. Frame 67 with 6 vehicles visible, 3 Kalman predictions."
+  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, frame and counts in one line, "Drive 0023 [switch] Frame 67 with 6 vehicles visible, 3 Kalman predictions.";
+  without samples "Drive 0048. No samples, so no predictions."
   Legend always in one line, scrolls sideways on narrow screens. Short labels; the longer text is a tooltip (`LegendEntry.tooltip`).
 
 ## Decisions (2026-11-26)
@@ -127,3 +138,6 @@ site/world_bev/thumbnails/drive_<number>.png
 2. Track labels in the track's color.
 3. Zoom and drag limited to the scene's box plus 10 m. Zoomed out at most, the whole box fits; Reset still shows the whole drive.
 4. Taller map: "All drives" on the heading line, the map 2/3 of the width with "x East (m)" beside the x axis.
+5. Two map modes with a switch. Whole drive: ego and moving tracks, parked cars as boxes at their mean pose, no predictions.
+   Frame: only the cars at the frame and the tracks of the moving ones, with the predictions. Parked cars never have dots on the map.
+   One SVG with a group per mode, not two SVGs: one svg-pan-zoom, the view stays when switching. Thumbnails unchanged.

@@ -1,7 +1,8 @@
 """Static website of the world BEV maps: an index page with one thumbnail per drive, and one page per drive.
 
-A drive page shows the map at one frame with the predictions made at that frame, zoomable (svg-pan-zoom),
-and the parked cars below. The frame: the most turning samples, then the most samples, then the earliest.
+A drive page shows the map, zoomable (svg-pan-zoom), and the parked cars below. A switch on the page shows the map
+in one of two modes: the whole drive, or one frame with the predictions made at that frame.
+The frame: the most turning samples, then the most samples, then the earliest.
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
 
@@ -71,23 +72,11 @@ class SwatchEllipse:
 
 
 @dataclass
-class SwatchRectangle:
-    color: str
-    x: float  # left
-    y: float  # top
-    width: float
-    height: float
-    line_width: float
-    fill_opacity: float
-
-
-@dataclass
 class LegendEntry:
     label: str
     lines: list[SwatchLine]
     dots: list[SwatchDot]
     ellipses: list[SwatchEllipse]
-    rectangles: list[SwatchRectangle]
     tooltip: str = ""  # longer text, shown on hover
 
 
@@ -115,13 +104,6 @@ def swatch_ellipse(color: str, line_width: float, opacity: float) -> SwatchEllip
                          width=round(line_width * LEGEND_SCALE, 2), opacity=opacity)
 
 
-def swatch_rectangle(color: str, line_width: float, fill_opacity: float,
-                     x_start: float, x_end: float, height: float) -> SwatchRectangle:
-    """A rectangle on the middle line of the swatch, lightly filled. line_width in points of the plot."""
-    return SwatchRectangle(color=color, x=x_start, y=(SWATCH_HEIGHT - height) / 2, width=x_end - x_start,
-                           height=height, line_width=round(line_width * LEGEND_SCALE, 2), fill_opacity=fill_opacity)
-
-
 # Legend entries, one per mark of the map
 
 def legend_track(color: str, label: str) -> LegendEntry:
@@ -132,8 +114,7 @@ def legend_track(color: str, label: str) -> LegendEntry:
     return LegendEntry(label=label,
                        lines=[swatch_line(color, world_bev.TRACK_LINE_WIDTH, 2, SWATCH_WIDTH - 2)],
                        dots=dots,
-                       ellipses=[],
-                       rectangles=[])
+                       ellipses=[])
 
 
 def legend_ego() -> LegendEntry:
@@ -153,24 +134,7 @@ def legend_moving() -> LegendEntry:
                        lines=lines,
                        dots=dots,
                        ellipses=[],
-                       rectangles=[],
                        tooltip=f"moving vehicles, one color per track, {len(world_bev.TRACK_COLORS)} colors in turn")
-
-
-def legend_parked() -> LegendEntry:
-    return legend_track(world_bev.PARKED_COLOR, "parked vehicle")
-
-
-def legend_car_at_frame() -> LegendEntry:
-    """A box pointing right, with the line from its middle to the nose."""
-    return LegendEntry(label="vehicle at the frame",
-                       lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.CAR_LINE_WIDTH, 14, 23)],
-                       dots=[],
-                       ellipses=[],
-                       rectangles=[swatch_rectangle(world_bev.MUTED_COLOR, world_bev.CAR_LINE_WIDTH,
-                                                    world_bev.CAR_FILL_OPACITY, 5, 23, 8)],
-                       tooltip="vehicle at the frame: its box from above, in the vehicle's color, "
-                               "line from its position to the nose")
 
 
 def legend_mu(predictor: str) -> LegendEntry:
@@ -178,7 +142,6 @@ def legend_mu(predictor: str) -> LegendEntry:
                        lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.MU_LINE_WIDTH, 2, SWATCH_WIDTH - 2)],
                        dots=[],
                        ellipses=[],
-                       rectangles=[],
                        tooltip=f"{predictor} prediction μ, in the vehicle's color")
 
 
@@ -188,7 +151,6 @@ def legend_sigma(predictor: str) -> LegendEntry:
                        dots=[],
                        ellipses=[swatch_ellipse(world_bev.MUTED_COLOR, world_bev.SIGMA_LINE_WIDTH,
                                                 world_bev.SIGMA_OPACITY)],
-                       rectangles=[],
                        tooltip=f"{predictor} 1σ ellipse, one per step, in the vehicle's color")
 
 
@@ -197,18 +159,20 @@ def legend_true_future() -> LegendEntry:
                        lines=[swatch_line(world_bev.TRUE_FUTURE_COLOR, world_bev.TRUE_FUTURE_LINE_WIDTH,
                                           2, SWATCH_WIDTH - 2, world_bev.TRUE_FUTURE_DASH)],
                        dots=[],
-                       ellipses=[],
-                       rectangles=[])
+                       ellipses=[])
 
 
-def legend_entries(with_frame: bool, predictor: str, with_sigma: bool) -> list[LegendEntry]:
-    entries = [legend_ego(), legend_moving(), legend_parked()]
-    if with_frame:
-        entries.append(legend_car_at_frame())
-        entries.append(legend_mu(predictor))
-        if with_sigma:
-            entries.append(legend_sigma(predictor))
-        entries.append(legend_true_future())
+def drive_legend_entries() -> list[LegendEntry]:
+    """Legend of the drive mode."""
+    return [legend_ego(), legend_moving()]
+
+
+def frame_legend_entries(predictor: str, with_sigma: bool) -> list[LegendEntry]:
+    """Legend of the frame mode: also the predictions."""
+    entries = [legend_ego(), legend_moving(), legend_mu(predictor)]
+    if with_sigma:
+        entries.append(legend_sigma(predictor))
+    entries.append(legend_true_future())
     return entries
 
 
@@ -330,7 +294,7 @@ def main():
                 if car.track.object_type == "Ego":
                     ego_xy = (float(car.xy[0]), float(car.xy[1]))
 
-        map_svg = world_bev.world_bev_svg(tracks, frame, predictions_world, with_axes=False)
+        map_svg = world_bev.site_map_svg(tracks, frame, predictions_world)
         parked = world_bev.parked_tracks(tracks)
         panels_svg = None
         if len(parked) > 0:
@@ -343,8 +307,9 @@ def main():
                                      vehicle_count=vehicle_count,
                                      predictor=args.predictor,
                                      prediction_count=len(predictions_world),
-                                     legend_entries=legend_entries(frame is not None, args.predictor,
-                                                                   predictions.sigma is not None),
+                                     drive_legend_entries=drive_legend_entries(),
+                                     frame_legend_entries=frame_legend_entries(args.predictor,
+                                                                               predictions.sigma is not None),
                                      swatch_width=SWATCH_WIDTH,
                                      swatch_height=SWATCH_HEIGHT,
                                      map_svg=inline_svg(map_svg.svg),

@@ -2,17 +2,26 @@
 {% from "legend.html" import legend %}
 {% block title %}{{ label }}: world BEV{% endblock %}
 {% block body %}
-<div class="map-page">
+{# data-mode: "drive" or "frame"; style.css hides the other mode, map_zoom.js switches it #}
+<div class="map-page" data-mode="{{ 'drive' if frame is none else 'frame' }}">
 <div class="page-head">
 {% if frame is none %}
 <h1>{{ label | capitalize }}. No samples, so no predictions.</h1>
 {% else %}
-<h1>{{ label | capitalize }}. Frame {{ frame }} with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible,
-{{ prediction_count }} {{ predictor | capitalize }} prediction{{ "" if prediction_count == 1 else "s" }}.</h1>
+<h1>{{ label | capitalize }}
+<span class="mode-switch" role="group" aria-label="map mode">
+<button type="button" data-mode="drive" aria-pressed="false">Whole drive</button>
+<button type="button" data-mode="frame" aria-pressed="true">Frame {{ frame }}</button>
+</span>
+<span class="frame-only">Frame {{ frame }} with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible,
+{{ prediction_count }} {{ predictor | capitalize }} prediction{{ "" if prediction_count == 1 else "s" }}.</span></h1>
 {% endif %}
 <a href="../index.html">All drives</a>
 </div>
-{{ legend(legend_entries, swatch_width, swatch_height) }}
+<div class="drive-only">{{ legend(drive_legend_entries, swatch_width, swatch_height) }}</div>
+{% if frame is not none %}
+<div class="frame-only">{{ legend(frame_legend_entries, swatch_width, swatch_height) }}</div>
+{% endif %}
 <div class="map-layout">
   <span class="axis-label y-label">y North (m)</span>
   <svg id="y-axis" class="axis"></svg>

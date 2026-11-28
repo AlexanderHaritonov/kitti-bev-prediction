@@ -2,11 +2,6 @@
 
 {% macro swatch(entry, width, height) -%}
 <svg class="swatch" width="{{ width }}" height="{{ height }}" viewBox="0 0 {{ width }} {{ height }}" aria-hidden="true">
-{%- for rectangle in entry.rectangles %}
-<rect x="{{ rectangle.x }}" y="{{ rectangle.y }}" width="{{ rectangle.width }}" height="{{ rectangle.height }}"
-      fill="{{ rectangle.color }}" fill-opacity="{{ rectangle.fill_opacity }}"
-      stroke="{{ rectangle.color }}" stroke-width="{{ rectangle.line_width }}"/>
-{%- endfor %}
 {%- for line in entry.lines %}
 <line x1="{{ line.x_start }}" y1="{{ line.y }}" x2="{{ line.x_end }}" y2="{{ line.y }}" stroke="{{ line.color }}"
       stroke-width="{{ line.width }}" stroke-opacity="{{ line.opacity }}"
