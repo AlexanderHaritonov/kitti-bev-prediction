@@ -31,7 +31,7 @@
          data-y-min="{{ map_area.y_min }}" data-y-max="{{ map_area.y_max }}"
          data-scene-x-min="{{ map_area.scene_x_min }}" data-scene-x-max="{{ map_area.scene_x_max }}"
          data-scene-y-min="{{ map_area.scene_y_min }}" data-scene-y-max="{{ map_area.scene_y_max }}"
-         data-label-offset="{{ label_offset }}"
+         data-label-offset="{{ label_offset }}" data-dot-step="{{ dot_step }}" data-dot-size="{{ dot_size }}"
          {%- if ego_xy is not none %} data-ego-x="{{ ego_xy[0] }}" data-ego-y="{{ ego_xy[1] }}"{% endif %}>
       {{- map_svg | safe }}</div>
   </div>

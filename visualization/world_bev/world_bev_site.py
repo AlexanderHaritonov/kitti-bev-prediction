@@ -295,6 +295,7 @@ def main():
                     ego_xy = (float(car.xy[0]), float(car.xy[1]))
 
         map_svg = world_bev.site_map_svg(tracks, frame, predictions_world)
+        dot_step = world_bev.median_dot_step(tracks)
         parked = world_bev.parked_tracks(tracks)
         panels_svg = None
         if len(parked) > 0:
@@ -316,6 +317,8 @@ def main():
                                      map_area=map_svg,
                                      ego_xy=ego_xy,
                                      label_offset=world_bev.TRACK_LABEL_OFFSET,
+                                     dot_step=round(dot_step, 3),
+                                     dot_size=world_bev.TRACK_DOT_SIZE,
                                      panels_svg=panels_svg,
                                      dot_rms=world_bev.DOT_RMS,
                                      svg_pan_zoom_url=SVG_PAN_ZOOM_URL)
@@ -330,7 +333,7 @@ def main():
                                frame=frame,
                                thumbnail_width=thumbnail_width,
                                thumbnail_height=thumbnail_height))
-        print(f"{drive}: {split}, frame {frame}, {len(predictions_world)} predictions")
+        print(f"{drive}: {split}, frame {frame}, {len(predictions_world)} predictions, dot step {dot_step:.2f} m")
 
     index_path = os.path.join(args.out_dir, "index.html")
     with open(index_path, "w") as f:

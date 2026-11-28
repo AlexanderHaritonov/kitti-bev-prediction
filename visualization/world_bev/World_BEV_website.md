@@ -18,7 +18,7 @@ All in `visualization/world_bev/`. Run from the project folder:
 ## SVG side: `plot_world_bev.py`
 
 - Line widths, dot sizes and the dash pattern become named constants next to the colors. The HTML legend uses the same values.
-  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 6 px, labels 11 px, μ 3 px, 1σ 1.5 px.
+  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), labels 11 px, μ 3 px, 1σ 1.5 px.
   μ is wider than the track, so it shows on its own track.
 - Two views. `draw_drive_view`: the ego and moving tracks, each parked car as one box at its mean position and mean yaw (`parked_pose`), no dots.
   `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them, the predictions. Parked cars without dots.
@@ -91,6 +91,10 @@ site/world_bev/thumbnails/drive_<number>.png
   Lines and dots keep their size on screen, 1 SVG unit is 1 px: CSS `vector-effect: non-scaling-stroke` for lines,
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
   A CSS transform on those shapes did not reach the dots in Chrome; the `transform` attribute does.
+  Dot size on screen: half the on-screen distance between two dots, between 3 px (`SMALLEST_DOT_PIXELS`) and `TRACK_DOT_SIZE` (6 px).
+  The distance is `median_dot_step(tracks)` × px per metre: the median step between two frames of the ego and moving tracks, without steps under 0.1 m (standing).
+  `data-dot-step`, `data-dot-size` on `#map`. Median steps of the drives: 0.20 m (0052) to 1.86 m (0027).
+  Example drive 0023 (0.94 m): start view 10.6 px/m, dots 5 px; whole drive 1.5 px/m, dots 3 px.
   Track labels: matplotlib writes each as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
   around the track end; the end is (x, y) minus `TRACK_LABEL_OFFSET` (`data-label-offset` on `#map`).
 - Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
@@ -141,3 +145,8 @@ site/world_bev/thumbnails/drive_<number>.png
 5. Two map modes with a switch. Whole drive: ego and moving tracks, parked cars as boxes at their mean pose, no predictions.
    Frame: only the cars at the frame and the tracks of the moving ones, with the predictions. Parked cars never have dots on the map.
    One SVG with a group per mode, not two SVGs: one svg-pan-zoom, the view stays when switching. Thumbnails unchanged.
+
+## Decisions (2026-11-29)
+
+1. Dot size depends on zoom: zoomed out, 6 px dots merged into a thick band. Half the distance between two dots, 3 to 6 px.
+   The distance from the drive's median step, not a fixed size in metres: steps differ 9 times between drives.

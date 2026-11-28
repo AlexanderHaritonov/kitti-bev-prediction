@@ -39,6 +39,7 @@ PARKED_SPREAD = 1.0  # m, largest distance from the mean position of a parked tr
 DOT_RMS = 0.2  # m, a parked car is a dot if its RMS distance from the mean is below this
 PANEL_HALF_SIZE = 0.5  # m, parked panels show 1 m x 1 m
 PANELS_PER_ROW = 8
+STANDING_STEP = 0.1  # m, a car that moves less than this from one frame to the next stands still
 DEFAULT_CAR_LENGTH = 4.0  # m, box of a track without a size
 DEFAULT_CAR_WIDTH = 1.6  # m
 ELLIPSE_POINT_COUNT = 37
@@ -120,6 +121,22 @@ def count_dots(parked: list[VehicleTrack]) -> int:
         if rms < DOT_RMS:
             dot_count += 1
     return dot_count
+
+
+def median_dot_step(tracks: list[VehicleTrack]) -> float:
+    """Median distance between the dots of two frames in a row, over the ego and moving tracks, metres.
+    Steps of a car standing still are left out. 0 if no car moves."""
+    steps = []
+    for track in tracks:
+        if is_parked(track):
+            continue
+        xy = track.positions[:, :2]
+        track_steps = np.hypot(np.diff(xy[:, 0]), np.diff(xy[:, 1]))
+        steps.append(track_steps[track_steps >= STANDING_STEP])
+    all_steps = np.concatenate(steps)
+    if len(all_steps) == 0:
+        return 0.0
+    return float(np.median(all_steps))
 
 
 @dataclass

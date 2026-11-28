@@ -1,6 +1,7 @@
 // Zoom and pan of the map on a drive page, with svg-pan-zoom.
 // Mark sizes in the SVG are screen pixels at every zoom.
-// Lines: style.css. Dots: on every zoom, each dot shape shrinks by the real zoom (screen px per SVG unit).
+// Lines: style.css. Dots: on every zoom, each dot shape shrinks by the real zoom (screen px per SVG unit),
+// and zoomed out also by dotPixels(), so that the dots do not merge into a thick band.
 // matplotlib draws all dots of a line from one shape in <defs>; a CSS transform on it does not reach the dots in Chrome.
 // Track labels: each label shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
@@ -11,6 +12,8 @@ var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
 var START_VIEW_METRES = 60;  // at the start the shorter side of the map shows this much
 var SCENE_MARGIN_METRES = 10;
+var SMALLEST_DOT_PIXELS = 3;  // zoomed out: a bit more than the 2 px track line
+var DOT_PART_OF_STEP = 0.5;  // dot diameter: this part of the distance between two dots on screen
 
 var mapElement = document.getElementById("map");
 var map = mapElement.querySelector("svg");
@@ -29,6 +32,8 @@ var xAxis = document.getElementById("x-axis");
 var yAxis = document.getElementById("y-axis");
 var grid = document.getElementById("map-grid");
 var dotShapes = map.querySelectorAll('g[id^="axes"] > g[id^="line2d"] > defs > path');
+var dotSize = Number(mapElement.dataset.dotSize);  // diameter the dots are drawn with, SVG units; also the largest on screen
+var dotStep = Number(mapElement.dataset.dotStep);  // metres between two dots of a moving track (median of the drive)
 var panZoom = null;
 
 // matplotlib draws each label as glyph shapes in a group with transform="translate(x y) scale(s -s)".
@@ -47,14 +52,21 @@ for (var i = 0; i < labelGroups.length; i++) {
     labelScales.push(scale.a);
 }
 
-// Dots and labels the same size on screen at every zoom: 1 SVG unit is 1 screen pixel.
+// Dot diameter on screen: DOT_PART_OF_STEP of the distance between two dots, between SMALLEST_DOT_PIXELS and dotSize.
+function dotPixels() {
+    var pixels = DOT_PART_OF_STEP * dotStep * currentPixelsPerMetre();
+    return Math.min(Math.max(pixels, SMALLEST_DOT_PIXELS), dotSize);
+}
+
+// Labels the same size on screen at every zoom: 1 SVG unit is 1 screen pixel. Dots dotPixels() on screen.
 function keepMarkSizes() {
     if (panZoom === null) {
         return;
     }
     var scale = 1 / panZoom.getSizes().realZoom;
+    var dotScale = scale * dotPixels() / dotSize;
     for (var i = 0; i < dotShapes.length; i++) {
-        dotShapes[i].setAttribute("transform", "scale(" + scale + ")");
+        dotShapes[i].setAttribute("transform", "scale(" + dotScale + ")");
     }
     for (var j = 0; j < labelGroups.length; j++) {
         labelGroups[j].setAttribute("transform",
