@@ -3,14 +3,20 @@
 The past is filtered as in kalman_baseline.py, so mu is the same as there. Only sigma is different.
 The speed of the filter at t picks one of three speed groups: standing, slow, fast.
 Each group has its own forward and sideways process variance.
+
+Output: predictions/kalman_speed_<split>.npz, for training, validation and test.
 """
+import argparse
 from dataclasses import dataclass
 
 import numpy as np
 
-from data_model.data_classes import Prediction
+from data_model.data_classes import Prediction, Predictions
+from data_model.predictions_io import predictions_path, save_predictions
+from data_model.samples_io import read_samples
 from evaluation.kalman import Kalman
-from evaluation.kalman_baseline import ConstantVarianceKalmanPredictor
+from evaluation.kalman_baseline import (ConstantVarianceKalmanPredictor, MEASUREMENT_VARIANCE,
+                                        FORWARD_PROCESS_VARIANCE, SIDEWAYS_PROCESS_VARIANCE)
 
 
 @dataclass
@@ -88,3 +94,38 @@ class SpeedDependentKalmanPredictor:
         else:
             future_predictor = self.fast_predictor
         return future_predictor.predict_future(estimate, output_steps)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.parse_args()
+
+    for split in ["training", "validation", "test"]:
+        samples = read_samples(split)
+        sample_count = samples.past.shape[0]
+        output_steps = samples.future.shape[1]
+
+        speed_groups = SpeedGroups(seconds_per_step=samples.seconds_per_step,
+                                   slow_from_speed=SLOW_FROM_SPEED,
+                                   fast_from_speed=FAST_FROM_SPEED,
+                                   standing=STANDING_PROCESS_VARIANCES,
+                                   slow=SLOW_PROCESS_VARIANCES,
+                                   fast=FAST_PROCESS_VARIANCES)
+        predictor = SpeedDependentKalmanPredictor(MEASUREMENT_VARIANCE,
+                                                  FORWARD_PROCESS_VARIANCE,
+                                                  SIDEWAYS_PROCESS_VARIANCE,
+                                                  speed_groups)
+
+        mu = np.zeros((sample_count, output_steps, 2))
+        sigma = np.zeros((sample_count, output_steps, 2))
+        for sample_index in range(sample_count):
+            prediction = predictor.predict(samples.past[sample_index], output_steps)
+            mu[sample_index] = prediction.mu
+            sigma[sample_index] = prediction.sigma
+
+        save_predictions("kalman_speed", split, Predictions(mu=mu, sigma=sigma))
+        print(f"{split}: wrote {predictions_path('kalman_speed', split)}")
+
+
+if __name__ == "__main__":
+    main()

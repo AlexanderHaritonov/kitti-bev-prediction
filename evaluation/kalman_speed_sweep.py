@@ -175,10 +175,13 @@ def main():
         best_nll_y[group] = math.inf
         best_q_x[group] = 0.0
         best_q_y[group] = 0.0
-    last_sigma_by_q = {}  # the same for all samples: the covariance does not depend on the positions
+    # the same for all samples: the covariance does not depend on the positions
+    last_sigma_x_by_q = {}
+    last_sigma_y_by_q = {}
     for process_variance in args.process_variances:
         mu, sigma = future_predictions(estimates, output_steps, process_variance, process_variance)
-        last_sigma_by_q[process_variance] = float(sigma[0, -1, 0])
+        last_sigma_x_by_q[process_variance] = float(sigma[0, -1, 0])
+        last_sigma_y_by_q[process_variance] = float(sigma[0, -1, 1])
         row = f"{process_variance:>10.3g}"
         for group in SPEED_GROUP_NAMES:
             in_group = groups == group
@@ -199,7 +202,7 @@ def main():
     for group in SPEED_GROUP_NAMES:
         print(f"{group:>8} {int((groups == group).sum()):>7} {best_q_x[group]:>8.3g} {best_q_y[group]:>8.3g} "
               f"{best_nll_x[group]:>6.3f} {best_nll_y[group]:>6.3f} "
-              f"{last_sigma_by_q[best_q_x[group]]:>7.3f} {last_sigma_by_q[best_q_y[group]]:>7.3f}")
+              f"{last_sigma_x_by_q[best_q_x[group]]:>7.3f} {last_sigma_y_by_q[best_q_y[group]]:>7.3f}")
 
     standing = ProcessVariances(forward=best_q_x["standing"], sideways=best_q_y["standing"])
     slow = ProcessVariances(forward=best_q_x["slow"], sideways=best_q_y["slow"])
