@@ -114,7 +114,7 @@ def print_metrics_table(split: str, predictors: list[str]):
 
 
 def main():
-    default_predictors = ["constant_position", "constant_velocity", "kalman"]
+    default_predictors = ["constant_position", "constant_velocity", "kalman", "kalman_speed"]
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--splits", nargs="+", default=["validation", "test"],
                         help="splits to score (default: validation test)")
