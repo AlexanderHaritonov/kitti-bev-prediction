@@ -4,18 +4,21 @@ import numpy as np
 from data_model.data_classes import Prediction
 
 class Kalman:
-    def __init__(self, measurement_variance: float, process_variance: float):
+    def __init__(self, measurement_variance: float,
+                 forward_process_variance: float, sideways_process_variance: float):
         self.measurement_noise = np.array(
             [[measurement_variance, 0       ],
             [0,        measurement_variance]])
 
         # random acceleration: velocity variance grows by q per step
-        q = process_variance
+        # car frame at t: x forward, y sideways
+        qf = forward_process_variance
+        qs = sideways_process_variance
         self.process_noise = np.array([
-            [q / 3, 0,     q / 2, 0    ],
-            [0,     q / 3, 0,     q / 2],
-            [q / 2, 0,     q,     0    ],
-            [0,     q / 2, 0,     q    ],
+            [qf / 3, 0,      qf / 2, 0     ],
+            [0,      qs / 3, 0,      qs / 2],
+            [qf / 2, 0,      qf,     0     ],
+            [0,      qs / 2, 0,      qs    ],
         ])
 
     @dataclass
@@ -76,14 +79,17 @@ class Kalman:
         return Kalman.Estimate(new_state, new_covariance)
 
 
-def predict_kalman(past: np.ndarray, output_steps: int,
-                   measurement_variance: float, process_variance: float) -> Prediction:
+def predict_kalman(past: np.ndarray,
+                   output_steps: int,
+                   measurement_variance: float,
+                   forward_process_variance: float,
+                   sideways_process_variance: float) -> Prediction:
     """Filter the past positions of one sample, then predict output_steps steps.
 
-    past: (input steps, 3), x, y, yaw. At least 2 steps. Yaw is not used.
+    past: (input steps, 3), x, y, yaw in the car frame at t. At least 2 steps. Yaw is not used.
     Returns Prediction: mu and sigma (output_steps, 2), x, y.
     """
-    kalman = Kalman(measurement_variance, process_variance)
+    kalman = Kalman(measurement_variance, forward_process_variance, sideways_process_variance)
     positions = past[:, :2].astype(np.float64)  # (input steps, 2)
     input_steps = past.shape[0]
 

@@ -15,7 +15,8 @@ from evaluation.kalman import predict_kalman
 
 # obtained from best NLL (negative log-likelihood) on training set, from evaluation/kalman_sweep.py
 MEASUREMENT_VARIANCE = 0.0001  # m²
-PROCESS_VARIANCE = 0.0003  # m² per step³
+FORWARD_PROCESS_VARIANCE = 0.0004  # m² per step³, along x of the car at t
+SIDEWAYS_PROCESS_VARIANCE = 0.0002  # m² per step³, along y of the car at t
 
 
 def main():
@@ -31,7 +32,8 @@ def main():
         sigma = np.zeros((sample_count, output_steps, 2))
         for sample_index in range(sample_count):
             prediction = predict_kalman(samples.past[sample_index], output_steps,
-                                        MEASUREMENT_VARIANCE, PROCESS_VARIANCE)
+                                        MEASUREMENT_VARIANCE,
+                                        FORWARD_PROCESS_VARIANCE, SIDEWAYS_PROCESS_VARIANCE)
             mu[sample_index] = prediction.mu
             sigma[sample_index] = prediction.sigma
 
