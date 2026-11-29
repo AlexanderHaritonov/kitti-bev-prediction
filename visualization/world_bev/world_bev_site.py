@@ -2,6 +2,7 @@
 
 A drive page shows the map, zoomable (svg-pan-zoom), and the parked cars below. A switch on the page shows the map
 in one of two modes: the whole drive, or one frame with the predictions made at that frame.
+In frame mode a second switch shows the predictions of one predictor (--predictors).
 The frame: the most turning samples, then the most samples, then the earliest.
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
@@ -31,6 +32,7 @@ SITE_DIR = os.path.join(PROJECT_DIR, "site", "world_bev")
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 STATIC_FILES = ["style.css", "map_zoom.js"]  # copied from TEMPLATES_DIR into the site as they are
 SVG_PAN_ZOOM_URL = "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"
+DEFAULT_PREDICTORS = ["kalman", "kalman_speed"]
 
 SWATCH_WIDTH = 28  # px
 SWATCH_HEIGHT = 14  # px
@@ -137,21 +139,21 @@ def legend_moving() -> LegendEntry:
                        tooltip=f"moving vehicles, one color per track, {len(world_bev.TRACK_COLORS)} colors in turn")
 
 
-def legend_mu(predictor: str) -> LegendEntry:
-    return LegendEntry(label=f"{predictor} μ",
+def legend_mu() -> LegendEntry:
+    return LegendEntry(label="μ",
                        lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.MU_LINE_WIDTH, 2, SWATCH_WIDTH - 2)],
                        dots=[],
                        ellipses=[],
-                       tooltip=f"{predictor} prediction μ, in the vehicle's color")
+                       tooltip="prediction μ, in the vehicle's color")
 
 
-def legend_sigma(predictor: str) -> LegendEntry:
-    return LegendEntry(label=f"{predictor} 1σ per step",
+def legend_sigma() -> LegendEntry:
+    return LegendEntry(label="1σ per step",
                        lines=[],
                        dots=[],
                        ellipses=[swatch_ellipse(world_bev.MUTED_COLOR, world_bev.SIGMA_LINE_WIDTH,
                                                 world_bev.SIGMA_OPACITY)],
-                       tooltip=f"{predictor} 1σ ellipse, one per step, in the vehicle's color")
+                       tooltip="1σ ellipse, one per step, in the vehicle's color")
 
 
 def legend_true_future() -> LegendEntry:
@@ -167,11 +169,11 @@ def drive_legend_entries() -> list[LegendEntry]:
     return [legend_ego(), legend_moving()]
 
 
-def frame_legend_entries(predictor: str, with_sigma: bool) -> list[LegendEntry]:
+def frame_legend_entries(with_sigma: bool) -> list[LegendEntry]:
     """Legend of the frame mode: also the predictions."""
-    entries = [legend_ego(), legend_moving(), legend_mu(predictor)]
+    entries = [legend_ego(), legend_moving(), legend_mu()]
     if with_sigma:
-        entries.append(legend_sigma(predictor))
+        entries.append(legend_sigma())
     entries.append(legend_true_future())
     return entries
 
@@ -242,7 +244,8 @@ def frame_with_most_turning_samples(samples: Samples, drive: str) -> int | None:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--predictor", default="kalman", help="predictions to show (default: kalman)")
+    parser.add_argument("--predictors", nargs="+", default=DEFAULT_PREDICTORS,
+                        help=f"predictions to show (default: {' '.join(DEFAULT_PREDICTORS)})")
     parser.add_argument("--out-dir", default=SITE_DIR, help="folder of the site (default: site/world_bev)")
     args = parser.parse_args()
 
@@ -254,12 +257,14 @@ def main():
     drives.sort()
 
     samples_by_split = {}
-    predictions_by_split = {}
+    predictions_by_split = {}  # split -> predictor -> Predictions
     for split in ["training", "validation", "test"]:
         samples = read_samples(split)
         samples_by_split[split] = samples
-        predictions_by_split[split] = load_predictions(args.predictor, split,
-                                                       samples.past.shape[0], samples.future.shape[1])
+        predictions_by_split[split] = {}
+        for predictor in args.predictors:
+            predictions_by_split[split][predictor] = load_predictions(predictor, split,
+                                                                      samples.past.shape[0], samples.future.shape[1])
 
     environment = template_environment()
     drive_template = environment.get_template("drive.html")
@@ -280,21 +285,29 @@ def main():
         summary = world_bev.drive_summary(tracks)
         split = world_bev.split_of_drive(drive)
         samples = samples_by_split[split]
-        predictions = predictions_by_split[split]
+        predictions_of_split = predictions_by_split[split]
+        with_sigma = False
+        for predictor in args.predictors:
+            if predictions_of_split[predictor].sigma is not None:
+                with_sigma = True
 
         frame = frame_with_most_turning_samples(samples, drive)
-        predictions_world = []
+        predictions_world_by_predictor = {}
+        prediction_count = 0  # per predictor: all predictors have the same samples
         vehicle_count = 0
         ego_xy = None  # the page starts zoomed in on it
         if frame is not None:
-            predictions_world = world_bev.predictions_in_world(samples, predictions, drive, frame)
+            for predictor in args.predictors:
+                predictions_world_by_predictor[predictor] = world_bev.predictions_in_world(
+                    samples, predictions_of_split[predictor], drive, frame)
+            prediction_count = len(predictions_world_by_predictor[args.predictors[0]])
             cars = world_bev.cars_at_frame(tracks, frame)
             vehicle_count = len(cars)
             for car in cars:
                 if car.track.object_type == "Ego":
                     ego_xy = (float(car.xy[0]), float(car.xy[1]))
 
-        map_svg = world_bev.site_map_svg(tracks, frame, {args.predictor: predictions_world})
+        map_svg = world_bev.site_map_svg(tracks, frame, predictions_world_by_predictor)
         dot_step = world_bev.median_dot_step(tracks)
         parked = world_bev.parked_tracks(tracks)
         panels_svg = None
@@ -306,11 +319,10 @@ def main():
                                      summary=summary,
                                      frame=frame,
                                      vehicle_count=vehicle_count,
-                                     predictor=args.predictor,
-                                     prediction_count=len(predictions_world),
+                                     predictors=args.predictors,
+                                     prediction_count=prediction_count,
                                      drive_legend_entries=drive_legend_entries(),
-                                     frame_legend_entries=frame_legend_entries(args.predictor,
-                                                                               predictions.sigma is not None),
+                                     frame_legend_entries=frame_legend_entries(with_sigma),
                                      swatch_width=SWATCH_WIDTH,
                                      swatch_height=SWATCH_HEIGHT,
                                      map_svg=inline_svg(map_svg.svg),
@@ -333,11 +345,12 @@ def main():
                                frame=frame,
                                thumbnail_width=thumbnail_width,
                                thumbnail_height=thumbnail_height))
-        print(f"{drive}: {split}, frame {frame}, {len(predictions_world)} predictions, dot step {dot_step:.2f} m")
+        print(f"{drive}: {split}, frame {frame}, {prediction_count} predictions per predictor, "
+              f"dot step {dot_step:.2f} m")
 
     index_path = os.path.join(args.out_dir, "index.html")
     with open(index_path, "w") as f:
-        f.write(index_template.render(root="", cards=cards, predictor=args.predictor))
+        f.write(index_template.render(root="", cards=cards))
     print(f"wrote {index_path} and {len(drives)} drive pages")
 
 

@@ -1,7 +1,7 @@
 # World BEV website
 
 A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
-the whole drive, and one frame with Kalman predictions.
+the whole drive, and one frame with predictions. In frame mode a second switch picks the predictor: `kalman` or `kalman_speed`.
 The legend and all text are HTML, not part of the SVG.
 
 ## Files
@@ -21,11 +21,14 @@ All in `visualization/world_bev/`. Run from the project folder:
   They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), labels 11 px, μ 3 px, 1σ 1.5 px.
   μ is wider than the track, so it shows on its own track.
 - Two views. `draw_drive_view`: the ego and moving tracks, each parked car as one box at its mean position and mean yaw (`parked_pose`), no dots.
-  `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them, the predictions. Parked cars without dots.
+  `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them. Parked cars without dots.
   Parked cars have their label at the box. Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
-- `site_map_svg(tracks, frame, predictions_world)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
-  One axes per view on top of each other, as groups `axes_drive` and `axes_frame` (only with a frame). Each axes also takes the other's data box, so both show the same area; if not, it stops.
-- `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view.
+- Predictions: `draw_true_futures` (dashed) and `draw_predictions` (μ and 1σ ellipses), apart, so they can go into different groups.
+- `site_map_svg(tracks, frame, predictions_world_by_predictor)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
+  One axes per group on top of each other: `axes_drive`; with a frame also `axes_frame` (frame view and true futures) and `axes_predictions_<predictor>` per predictor (μ and 1σ).
+  The true futures come from the first predictor: all predictors have the same samples.
+  Each axes also takes the data boxes of all others, so all show the same area; if not, it stops.
+- `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view, the true futures and the predictions of one predictor.
 - `parked_panels_svg(parked_tracks)` → SVG text: the strip of parked panels. A separate SVG, so it does not zoom with the map.
 - Both return text, not a file: the site puts it into the page, `main` writes it to `plots/`.
 - `write_thumbnail_png(png_path, tracks)`: the whole drive, no axes, no text, about 400 px wide.
@@ -65,12 +68,13 @@ All in `visualization/world_bev/`. Run from the project folder:
 - No HTML in Python: the text and markup are in the templates, Python passes data.
 - Legend, one function per entry, each returns a `LegendEntry` (label, swatch lines, dots, ellipses; px) in the plot's colors and line widths,
   at their size on the map (`LEGEND_SCALE` 1):
-  `legend_ego()`, `legend_moving()`, `legend_mu(predictor)`, `legend_sigma(predictor)`, `legend_true_future()`.
-  `drive_legend_entries()`: ego, moving. `frame_legend_entries(predictor, with_sigma)`: also μ, 1σ, true future.
+  `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
+  `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the switch shows it.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
-- `drive.html`: title, mode switch, legend per mode, the map SVG inlined and zoomable, the parked panels below.
+- `drive.html`: title, mode switch, predictor switch, legend per mode, the map SVG inlined and zoomable, the parked panels below.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
 - `main`: loops over all drives, picks the frame, renders the pages, copies `style.css` and `map_zoom.js`.
+  `--predictors` (default `kalman kalman_speed`): the predictions to show, one switch button each.
 
 ## Site
 
@@ -100,6 +104,10 @@ site/world_bev/thumbnails/drive_<number>.png
 - Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
   The switch "Whole drive | Frame 67" is in the title line, right after the drive name; JS sets `data-mode` and `aria-pressed`. Both groups show the same area, so the view stays where it is.
   Page load: frame mode. Drives without samples: drive mode only, no switch.
+- Predictor switch: `data-predictor` on `.map-page`, one button per predictor after the prediction count ("Kalman | Kalman speed"), only in frame mode.
+  `drive.html` writes one CSS rule per predictor into the page head: it hides `#axes_predictions_<predictor>` unless `data-predictor` is that predictor.
+  `style.css` cannot do this: it cannot match the attribute value to the group id. `style.css` hides all predictions groups in drive mode.
+  JS sets `data-predictor` and `aria-pressed`. Page load: the first predictor. All groups show the same area, so the view stays where it is.
 - Zoom and drag limit: the view stays inside the scene's box plus 10 m (`SCENE_MARGIN_METRES` in JS).
   The box is everything drawn in both views without the labels (matplotlib's `dataLim`), `data-scene-*` on `#map`. The same box in both modes.
   Zoomed out at most, the whole box fits into the map. Where the box is narrower than the view, it stays in the middle.
@@ -115,7 +123,7 @@ site/world_bev/thumbnails/drive_<number>.png
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
   The parked panels are below, one scroll down; a link under the map ("Parked cars: 6 of 7 under 0.2 m RMS ↓") leads there.
 - Names: "drive 0011". Index cards: track count and frame, no split.
-  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, frame and counts in one line, "Drive 0023 [switch] Frame 67 with 6 vehicles visible, 3 Kalman predictions.";
+  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, frame and counts in one line, "Drive 0023 [switch] Frame 67 with 6 vehicles visible, 3 predictions: [Kalman | Kalman speed]";
   without samples "Drive 0048. No samples, so no predictions."
   Legend always in one line, scrolls sideways on narrow screens. Short labels; the longer text is a tooltip (`LegendEntry.tooltip`).
 
@@ -150,3 +158,9 @@ site/world_bev/thumbnails/drive_<number>.png
 
 1. Dot size depends on zoom: zoomed out, 6 px dots merged into a thick band. Half the distance between two dots, 3 to 6 px.
    The distance from the drive's median step, not a fixed size in metres: steps differ 9 times between drives.
+
+## Decisions (2026-11-30)
+
+1. Two predictors on the site, `kalman` and `kalman_speed`, with a switch in frame mode. One SVG group per predictor, as for the modes:
+   one svg-pan-zoom, the view stays when switching. The true futures are the same for all predictors, so they are in `axes_frame`.
+2. Legend: "μ" and "1σ per step" without the predictor's name.
