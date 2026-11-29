@@ -1,8 +1,6 @@
 from dataclasses import dataclass
 import numpy as np
 
-from data_model.data_classes import Prediction
-
 class Kalman:
     def __init__(self, measurement_variance: float,
                  forward_process_variance: float, sideways_process_variance: float):
@@ -67,7 +65,7 @@ class Kalman:
         # (4, 2)
         K = estimate.covariance @ self.measurement_model.T @ np.linalg.inv(innovation_covariance)
         return K
-    
+
     def update(self, prediction: Estimate, measurement: np.ndarray) -> Estimate:
         K = self.gain(prediction) # (4, 2)
 
@@ -77,48 +75,6 @@ class Kalman:
         new_covariance = (np.identity(4) - K @ self.measurement_model) @ prediction.covariance
 
         return Kalman.Estimate(new_state, new_covariance)
-
-
-def predict_kalman(past: np.ndarray,
-                   output_steps: int,
-                   measurement_variance: float,
-                   forward_process_variance: float,
-                   sideways_process_variance: float) -> Prediction:
-    """Filter the past positions of one sample, then predict output_steps steps.
-
-    past: (input steps, 3), x, y, yaw in the car frame at t. At least 2 steps. Yaw is not used.
-    Returns Prediction: mu and sigma (output_steps, 2), x, y.
-    """
-    kalman = Kalman(measurement_variance, forward_process_variance, sideways_process_variance)
-    positions = past[:, :2].astype(np.float64)  # (input steps, 2)
-    input_steps = past.shape[0]
-
-    # start from the first two positions
-    state = np.zeros(4)
-    state[0:2] = positions[1]
-    state[2:4] = positions[1] - positions[0]
-    r = measurement_variance
-    covariance = np.array([
-        [r, 0, r,     0    ],
-        [0, r, 0,     r    ],
-        [r, 0, 2 * r, 0    ],
-        [0, r, 0,     2 * r],
-    ])
-    estimate = Kalman.Estimate(state, covariance)
-
-    for step in range(2, input_steps):
-        predicted_estimate = kalman.predict(estimate)
-        estimate = kalman.update(predicted_estimate, positions[step])
-
-    mu = np.zeros((output_steps, 2))
-    sigma = np.zeros((output_steps, 2))
-    for step in range(output_steps):
-        estimate = kalman.predict(estimate)
-        mu[step] = estimate.position
-        # sigma includes the measurement noise of the future labels
-        sigma[step, 0] = np.sqrt(estimate.covariance[0, 0] + measurement_variance)
-        sigma[step, 1] = np.sqrt(estimate.covariance[1, 1] + measurement_variance)
-    return Prediction(mu=mu, sigma=sigma)
 
 
 '''

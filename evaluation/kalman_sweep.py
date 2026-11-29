@@ -16,7 +16,7 @@ import math
 import numpy as np
 
 from data_model.samples_io import read_samples
-from evaluation.kalman import predict_kalman
+from evaluation.kalman_baseline import ConstantVarianceKalmanPredictor
 from evaluation.metrics import (average_displacement_error, final_displacement_error,
                                 negative_log_likelihood, one_sigma_coverage)
 
@@ -30,14 +30,14 @@ def kalman_predictions(past: np.ndarray,
                        forward_process_variance: float,
                        sideways_process_variance: float) -> tuple[np.ndarray, np.ndarray]:
     """mu and sigma of all samples, both (N, output steps, 2). past: (N, input steps, 3)."""
+    predictor = ConstantVarianceKalmanPredictor(measurement_variance,
+                                                forward_process_variance,
+                                                sideways_process_variance)
     sample_count = past.shape[0]
     mu = np.zeros((sample_count, output_steps, 2))
     sigma = np.zeros((sample_count, output_steps, 2))
     for sample_index in range(sample_count):
-        prediction = predict_kalman(past[sample_index],
-                                    output_steps,
-                                    measurement_variance,
-                                    forward_process_variance, sideways_process_variance)
+        prediction = predictor.predict(past[sample_index], output_steps)
         mu[sample_index] = prediction.mu
         sigma[sample_index] = prediction.sigma
     return mu, sigma
