@@ -294,7 +294,7 @@ def main():
                 if car.track.object_type == "Ego":
                     ego_xy = (float(car.xy[0]), float(car.xy[1]))
 
-        map_svg = world_bev.site_map_svg(tracks, frame, predictions_world)
+        map_svg = world_bev.site_map_svg(tracks, frame, {args.predictor: predictions_world})
         dot_step = world_bev.median_dot_step(tracks)
         parked = world_bev.parked_tracks(tracks)
         panels_svg = None

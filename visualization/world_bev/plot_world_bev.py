@@ -321,15 +321,19 @@ def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str]):
         axes.plot(nose[:, 0], nose[:, 1], color=color, linewidth=CAR_LINE_WIDTH)
 
 
-def draw_predictions(axes: Axes, predictions: list[PredictionInWorld], colors: dict[int, str]):
-    """True future dashed, predicted mu as a line, 1σ ellipses if there is sigma. All start at the car at t.
-    mu and the ellipses in the car's color."""
+def draw_true_futures(axes: Axes, predictions: list[PredictionInWorld]):
+    """True future of each prediction, dashed, from the car at t."""
     for prediction in predictions:
-        color = colors[prediction.track_id]
         true_line = np.vstack([prediction.start, prediction.true_future])
-        mu_line = np.vstack([prediction.start, prediction.mu])
         axes.plot(true_line[:, 0], true_line[:, 1], color=TRUE_FUTURE_COLOR, linewidth=TRUE_FUTURE_LINE_WIDTH,
                   linestyle=(0, TRUE_FUTURE_DASH))
+
+
+def draw_predictions(axes: Axes, predictions: list[PredictionInWorld], colors: dict[int, str]):
+    """Predicted mu as a line from the car at t, 1σ ellipses if there is sigma. Both in the car's color."""
+    for prediction in predictions:
+        color = colors[prediction.track_id]
+        mu_line = np.vstack([prediction.start, prediction.mu])
         axes.plot(mu_line[:, 0], mu_line[:, 1], color=color, linewidth=MU_LINE_WIDTH)
         if prediction.ellipses is not None:
             for ellipse in prediction.ellipses:
@@ -352,10 +356,9 @@ def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, st
         draw_track_label(axes, car.track, car.xy, colors[car.track.track_id])
 
 
-def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int,
-                    predictions_world: list[PredictionInWorld], colors: dict[int, str]):
-    """Only the cars at the frame: their boxes, the predictions, and the whole tracks of the ego and moving cars.
-    Parked cars without dots, their label at the box."""
+def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
+    """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars.
+    Parked cars without dots, their label at the box. No predictions."""
     cars = cars_at_frame(tracks, frame)
     moving_tracks = []  # and the ego track
     for car in cars:
@@ -365,7 +368,6 @@ def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int,
             moving_tracks.append(car.track)
     draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
     draw_car_boxes(axes, cars, colors)
-    draw_predictions(axes, predictions_world, colors)
 
 
 def draw_parked_panel(axes: Axes, track: VehicleTrack):
@@ -444,32 +446,46 @@ def site_map_axes(figure: Figure, gid: str) -> Axes:
 
 
 def site_map_svg(tracks: list[VehicleTrack], frame: int | None,
-                 predictions_world: list[PredictionInWorld]) -> MapSvg:
-    """The map of one drive for the site, as SVG with one group per view, on top of each other:
-    axes_drive with the drive view, and with a frame also axes_frame with the frame view.
-    Both show the same area, so the page can show one of them and switch without moving the map."""
+                 predictions_world_by_predictor: dict[str, list[PredictionInWorld]]) -> MapSvg:
+    """The map of one drive for the site, as SVG with groups on top of each other:
+    axes_drive with the drive view. With a frame also axes_frame with the frame view and the true futures,
+    and axes_predictions_<predictor> with mu and the 1σ ellipses of each predictor.
+    All show the same area, so the page can show some of them and switch without moving the map."""
     figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
     colors = track_colors(tracks)
     drive_axes = site_map_axes(figure, "axes_drive")
     draw_drive_view(drive_axes, tracks, colors)
-    frame_axes = None
+    all_axes = [drive_axes]
     if frame is not None:
         frame_axes = site_map_axes(figure, "axes_frame")
-        draw_frame_view(frame_axes, tracks, frame, predictions_world, colors)
-        # same area in both views: each axes also takes the data box of the other
-        drive_box = drive_axes.dataLim.frozen()
-        drive_axes.update_datalim(frame_axes.dataLim.corners())
-        frame_axes.update_datalim(drive_box.corners())
+        draw_frame_view(frame_axes, tracks, frame, colors)
+        predictors = list(predictions_world_by_predictor.keys())
+        if len(predictors) > 0:
+            # all predictors have the same samples, so the true futures of the first one
+            draw_true_futures(frame_axes, predictions_world_by_predictor[predictors[0]])
+        all_axes.append(frame_axes)
+        for predictor in predictors:
+            predictions_axes = site_map_axes(figure, f"axes_predictions_{predictor}")
+            draw_predictions(predictions_axes, predictions_world_by_predictor[predictor], colors)
+            all_axes.append(predictions_axes)
+
+    # same area in all groups: each axes also takes the data boxes of the others
+    data_boxes = []
+    for axes in all_axes:
+        data_boxes.append(axes.dataLim.frozen())
+    for axes in all_axes:
+        for data_box in data_boxes:
+            axes.update_datalim(data_box.corners())
     svg = svg_text(figure)
     # read the limits after drawing: the equal aspect changes them while drawing
     x_min, x_max = drive_axes.get_xlim()
     y_min, y_max = drive_axes.get_ylim()
-    if frame_axes is not None:
-        frame_limits = list(frame_axes.get_xlim()) + list(frame_axes.get_ylim())
-        if not np.allclose(frame_limits, [x_min, x_max, y_min, y_max]):
-            raise ValueError(f"the views show different areas: drive {[x_min, x_max, y_min, y_max]}, "
-                             f"frame {frame_limits}")
-    scene = drive_axes.dataLim  # box of all lines and fills of both views
+    for axes in all_axes:
+        limits = list(axes.get_xlim()) + list(axes.get_ylim())
+        if not np.allclose(limits, [x_min, x_max, y_min, y_max]):
+            raise ValueError(f"the groups show different areas: {drive_axes.get_gid()} "
+                             f"{[x_min, x_max, y_min, y_max]}, {axes.get_gid()} {limits}")
+    scene = drive_axes.dataLim  # box of all lines and fills of all groups
     return MapSvg(svg, float(x_min), float(x_max), float(y_min), float(y_max),
                   float(scene.xmin), float(scene.xmax), float(scene.ymin), float(scene.ymax))
 
@@ -484,7 +500,9 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
     if frame is None:
         draw_drive_view(axes, tracks, colors)
     else:
-        draw_frame_view(axes, tracks, frame, predictions_world, colors)
+        draw_frame_view(axes, tracks, frame, colors)
+        draw_true_futures(axes, predictions_world)
+        draw_predictions(axes, predictions_world, colors)
     return svg_text(figure)
 
 
