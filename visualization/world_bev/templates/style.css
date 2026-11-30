@@ -26,7 +26,7 @@ a { color: #2a78d6; }
 
 /* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
-/* heading with the mode switch on the left, "All drives" on the right */
+/* heading with the mode selector on the left, "All drives" on the right */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
 
 /* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has one group per mode */
@@ -34,21 +34,15 @@ a { color: #2a78d6; }
 .map-page[data-mode="drive"] .frame-only, .map-page[data-mode="drive"] #axes_frame,
 .map-page[data-mode="drive"] [id^="axes_predictions_"] { display: none; }
 .map-page[data-mode="frame"] .drive-only, .map-page[data-mode="frame"] #axes_drive { display: none; }
-/* Mode switch: in the title line, after the name */
-.mode-switch { display: inline-flex; vertical-align: 3px; margin: 0 6px; }
-.mode-switch button { font: inherit; font-size: 13px; padding: 2px 10px; cursor: pointer;
-                      border: 1px solid #c3c2b7; background: #fcfcfb; color: #52514e; }
-.mode-switch button:first-child { border-radius: 4px 0 0 4px; }
-.mode-switch button:last-child { border-radius: 0 4px 4px 0; }
-.mode-switch button:not(:last-child) { border-right: none; }
-.mode-switch button[aria-pressed="true"] { background: #52514e; border-color: #52514e; color: #fcfcfb; }
-/* Prediction method: after the vehicle count, the label above the selector, in the h1 font but smaller */
-/* label bold; selector dark like the pressed mode button, its list light */
+/* Mode selector: the drive name above the selector, the name in the h1 font */
+.mode-select { display: inline-flex; flex-direction: column; gap: 2px; margin-right: 6px; }
+/* Prediction method: after the vehicle count, the label above the selector, in the h1 font but smaller, bold */
 .predictor-select { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 6px;
                     font-size: 16px; font-weight: 600; }
-.predictor-select select { font: inherit; font-weight: 400; padding: 2px 6px; cursor: pointer;
-                           border: 1px solid #52514e; border-radius: 4px; background: #52514e; color: #fcfcfb; }
-.predictor-select option { background: #fcfcfb; color: #0b0b0b; }
+/* both selectors dark, their lists light */
+.mode-select select, .predictor-select select { font: inherit; font-size: 16px; font-weight: 400; padding: 2px 6px;
+    cursor: pointer; border: 1px solid #52514e; border-radius: 4px; background: #52514e; color: #fcfcfb; }
+.mode-select option, .predictor-select option { background: #fcfcfb; color: #0b0b0b; }
 
 /* Map with axes and grid: map_zoom.js draws them on every pan and zoom */
 /* The map takes 2/3 of the width; "x East (m)" is right of the x axis */

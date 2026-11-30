@@ -19,11 +19,11 @@
 {% if frame is none %}
 <h1>{{ label | capitalize }}. No samples, so no predictions.</h1>
 {% else %}
-<h1>{{ label | capitalize }}
-<span class="mode-switch" role="group" aria-label="map mode">
-<button type="button" data-mode="drive" aria-pressed="false">Whole drive</button>
-<button type="button" data-mode="frame" aria-pressed="true">Frame {{ frame }}</button>
-</span>
+<h1><span class="mode-select">{{ label | capitalize }}
+<select aria-label="Map mode">
+<option value="drive">Whole drive</option>
+<option value="frame" selected>Frame {{ frame }}</option>
+</select></span>
 <span class="frame-only">with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible.
 <label class="predictor-select">Prediction method:
 <select>

@@ -116,10 +116,11 @@ site/world_bev/thumbnails/drive_<number>.png
   The ego label: matplotlib writes it as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
   around the track end; the end is (x, y) minus `EGO_LABEL_OFFSET` (`data-label-offset` on `#map`).
 - Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
-  The switch "Whole drive | Frame 67" is in the title line, right after the drive name; JS sets `data-mode` and `aria-pressed`. Both groups show the same area, so the view stays where it is.
-  Page load: frame mode. Drives without samples: drive mode only, no switch.
+  The mode selector, a `<select>` with "Whole drive" and "Frame 67", is under the drive name, as the prediction method selector is under its label.
+  JS sets `data-mode` on change, and on page load from the selected entry: after a reload Firefox keeps it. Both groups show the same area, so the view stays where it is.
+  Page load: frame mode. Drives without samples: drive mode only, no selector.
 - Prediction method selector: `data-predictor` on `.map-page`, a `<select>` after the vehicle count, the label "Prediction method:" above it, both in the h1 font at 16 px, only in frame mode.
-  Label bold; the selector dark like the pressed mode button, its list of entries light.
+  Label bold. Both selectors dark at 16 px, their lists of entries light.
   Entries "Kalman, fixed process variance" and "Kalman, speed-dependent process variance" (`PREDICTOR_NAMES`).
   `drive.html` writes one CSS rule per predictor into the page head: it hides `#axes_predictions_<predictor>` unless `data-predictor` is that predictor.
   `style.css` cannot do this: it cannot match the attribute value to the group id. `style.css` hides all predictions groups in drive mode.
@@ -135,7 +136,7 @@ site/world_bev/thumbnails/drive_<number>.png
   On every pan and zoom (`onUpdatedCTM`), JS works out the visible metres from the map limits (`data-` attributes on `#map`) and redraws ticks and grid lines,
   one step of 1, 2 or 5 × 10ⁿ m, at least 80 px apart.
 - Drive page height: the top (heading, legend, map with axes, hint) fills the window, the map takes the height left, at least 300 px.
-  The heading line has the mode switch after the drive name and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
+  The heading has the drive name with the mode selector under it on the left and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
   Under the map the hint and "Parked cars: 6 of 7 under 0.2 m RMS", plain text.
 - Info panel: right of the map, in the column of "x East (m)", as high as the map; it scrolls if the info is taller.
@@ -146,7 +147,7 @@ site/world_bev/thumbnails/drive_<number>.png
     Pointer events, not `click`: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
     A double click on a car shows its info and zooms in, as before.
   - Track lines, μ, 1σ and labels have `pointer-events: none`: a click on them reaches the box below.
-  - Closes with ×, Escape, a click on the empty map, and the mode switch (the boxes of the other mode have other ids).
+  - Closes with ×, Escape, a click on the empty map, and a change of the mode (the boxes of the other mode have other ids).
   - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
   - Parked car: size, frames, RMS and largest distance from the mean, the jitter panel (1 m × 1 m, the 0.2 m circle).
   - Ego and moving car: size, frames; at the frame speed, acceleration, yaw rate, distance to the ego car;
@@ -159,8 +160,9 @@ site/world_bev/thumbnails/drive_<number>.png
     The error chart. Without a sample: "No sample at this frame".
   - Parked cars have no predictions in the panel, even with a sample.
 - Names: "drive 0011". Index cards: track count and frame, no split.
-  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, vehicle count and selector in one line, "Drive 0023 [Whole drive | Frame 67] with 6 vehicles visible. [Prediction method / selector]";
-  the frame number only on the switch;
+  Drive page title in two lines, "/" marks the second: drive mode "Drive 0023 / [Whole drive]";
+  frame mode "Drive 0023 with 6 vehicles visible. Prediction method: / [Frame 67] [selector]";
+  the frame number only in the mode selector;
   without samples "Drive 0048. No samples, so no predictions."
   Legend always in one line, scrolls sideways on narrow screens. Short labels; the longer text is a tooltip (`LegendEntry.tooltip`).
 
@@ -214,3 +216,7 @@ site/world_bev/thumbnails/drive_<number>.png
    Only the ego track keeps its label "ego". The terminal table of `plot_world_bev.py` keeps the ids.
    Info panel titles start with "Parked" or "Moving". The parked limit (`PARKED_SPREAD`, 1 m) stays:
    tracks just above it, as track 16 of drive 0011 (1.38 m), are moving cars with a track.
+
+## Decisions (2026-12-01)
+
+1. The mode switch "Whole drive | Frame 67" became a selector under the drive name, in the style of the prediction method selector.

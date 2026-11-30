@@ -6,7 +6,7 @@
 // The ego label (the only label on the map): it shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
-// Mode switch: the map SVG has one group per mode, both show the same area; style.css hides the other one.
+// Mode selector: the map SVG has one group per mode, both show the same area; style.css hides the other one.
 // Prediction method selector: one group per predictor, the same area too; the rules in the page head hide the others.
 // Info panel: a click on a car's box shows the car's info next to the map.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
@@ -259,20 +259,13 @@ window.addEventListener("resize", function () {
 
 // "drive": the whole drive. "frame": the cars at the frame with the predictions. The view stays where it is.
 var mapPage = document.querySelector(".map-page");
-var modeButtons = document.querySelectorAll(".mode-switch button");
+var modeSelect = document.querySelector(".mode-select select");
 
-function showMode(mode) {
-    closeCarInfo();  // the boxes of the other mode have other ids
-    mapPage.dataset.mode = mode;
-    for (var i = 0; i < modeButtons.length; i++) {
-        var pressed = modeButtons[i].dataset.mode === mode;
-        modeButtons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
-    }
-}
-
-for (var m = 0; m < modeButtons.length; m++) {
-    modeButtons[m].addEventListener("click", function (event) {
-        showMode(event.currentTarget.dataset.mode);
+if (modeSelect !== null) {
+    mapPage.dataset.mode = modeSelect.value;  // after a reload Firefox keeps the selected mode
+    modeSelect.addEventListener("change", function () {
+        closeCarInfo();  // the boxes of the other mode have other ids
+        mapPage.dataset.mode = modeSelect.value;
     });
 }
 
