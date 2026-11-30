@@ -1,9 +1,10 @@
 """Static website of the world BEV maps: an index page with one thumbnail per drive, and one page per drive.
 
-A drive page shows the map, zoomable (svg-pan-zoom). A switch on the page shows the map
-in one of two modes: the whole drive, or one frame with the predictions made at that frame.
+A drive page shows the map, zoomable (svg-pan-zoom). A selector on the page shows the map
+in one of its modes: the whole drive, or one frame with the predictions made at that frame.
 In frame mode a selector "Prediction method" shows the predictions of one predictor (--predictors).
-The frame: the most turning samples, then the most samples, then the earliest.
+The frames: first the one with the most turning samples (then the most samples, then the earliest),
+then up to MAX_ADDITIONAL_FRAMES more with at least MIN_MOVING_CARS moving cars, spread over the drive.
 A click on a car's box shows its info next to the map: for a parked car its jitter around the mean, for the ego car
 and the moving cars at the frame their motion and the scores of each predictor (car_info.py).
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
@@ -42,6 +43,10 @@ PREDICTOR_NAMES = {  # predictor -> name in the "Prediction method" selector
     "kalman": "Kalman, fixed process variance",
     "kalman_speed": "Kalman, speed-dependent process variance",
 }
+
+MAX_ADDITIONAL_FRAMES = 4  # frames after the one with the most turning samples
+MIN_SECONDS_BETWEEN_FRAMES = 4.0  # between any two frames of a drive
+MIN_MOVING_CARS = 2  # in each additional frame, the ego car counted
 
 SWATCH_WIDTH = 28  # px
 SWATCH_HEIGHT = 14  # px
@@ -225,9 +230,18 @@ class DriveCard:
     file_name: str  # of the drive page and the thumbnail, without extension
     label: str
     labeled_track_count: int
-    frame: int | None  # None: no samples
+    first_frame: int | None  # the frame the page opens with. None: no samples
+    frame_count: int
     thumbnail_width: int  # px
     thumbnail_height: int  # px
+
+
+@dataclass
+class FrameEntry:
+    """One frame in the mode selector of a drive page."""
+    frame: int
+    vehicle_count: int  # cars at the frame, the ego car included
+    ego_xy: tuple[float, float] | None  # the view moves to it; None: no ego car at the frame
 
 
 def drive_label(drive: str) -> str:
@@ -252,14 +266,14 @@ def inline_svg(svg: str) -> str:
 class CarPanels:
     """Data of the info panel of a drive page."""
     parked: list[car_info.ParkedCarInfo]  # all parked cars of the drive
-    moving: list[car_info.MovingCarInfo]  # the ego car and the moving cars at the frame
+    moving: list[car_info.MovingCarInfo]  # the ego car and the moving cars at each frame
     parked_panel_svgs: dict[str, str]  # car key -> SVG of its jitter panel
     error_chart_svgs: dict[str, str]  # car key -> SVG of its error chart, only cars with a sample
 
 
-def car_panels(tracks: list[VehicleTrack], drive: str, frame: int | None, samples: Samples,
+def car_panels(tracks: list[VehicleTrack], drive: str, frames: list[int], samples: Samples,
                predictions_by_predictor: dict[str, Predictions]) -> CarPanels:
-    """Info of every car the page can show. frame None: no samples, only the parked cars."""
+    """Info of every car the page can show. No frames: no samples, only the parked cars."""
     colors = world_bev.track_colors(tracks)
     parked = []
     parked_panel_svgs = {}
@@ -270,8 +284,8 @@ def car_panels(tracks: list[VehicleTrack], drive: str, frame: int | None, sample
 
     moving = []
     error_chart_svgs = {}
-    if frame is not None:
-        seconds_ahead = (np.arange(samples.future.shape[1]) + 1) * samples.seconds_per_step
+    seconds_ahead = (np.arange(samples.future.shape[1]) + 1) * samples.seconds_per_step
+    for frame in frames:
         cars = world_bev.cars_at_frame(tracks, frame)
         ego = None
         for car in cars:
@@ -325,6 +339,72 @@ def frame_with_most_turning_samples(samples: Samples, drive: str) -> int | None:
             best_turning_count = turning_count
             best_sample_count = sample_count
     return best_frame
+
+
+def additional_frames(samples: Samples, drive: str, first_frame: int, min_moving_cars: int) -> list[int]:
+    """Up to MAX_ADDITIONAL_FRAMES more frames of t, each with at least min_moving_cars moving cars, the ego car counted.
+
+    Candidates: these frames, at least MIN_SECONDS_BETWEEN_FRAMES from first_frame.
+    Greedy, spread over the drive. Choose: the earliest and the latest candidate, then the candidate farthest
+    from its nearest chosen frame (first_frame included), if tied the earliest.
+    Drop: while two chosen frames are less than MIN_SECONDS_BETWEEN_FRAMES apart, drop the additional frame
+    in such a pair with the smallest sum of distances to the other chosen frames. first_frame stays.
+    Returned in frame order.
+    """
+    groups = sample_groups(samples)
+    sample_indices = np.nonzero(samples.drive == drive)[0]
+    frames = samples.frame[sample_indices]
+    moving = groups["moving"][sample_indices]
+    min_frames_apart = MIN_SECONDS_BETWEEN_FRAMES / samples.seconds_per_step
+
+    candidates = []  # ascending
+    for frame in np.unique(frames):
+        moving_count = int((moving & (frames == frame)).sum())
+        if moving_count >= min_moving_cars and abs(frame - first_frame) >= min_frames_apart:
+            candidates.append(int(frame))
+
+    # Choose
+    chosen = []  # the additional frames
+    if len(candidates) >= 1:
+        chosen.append(candidates[0])
+    if len(candidates) >= 2:
+        chosen.append(candidates[-1])
+    while len(chosen) < MAX_ADDITIONAL_FRAMES and len(chosen) < len(candidates):
+        farthest_frame = None
+        farthest_distance = -1
+        for frame in candidates:  # ascending, so ties keep the earliest
+            if frame in chosen:
+                continue
+            nearest_distance = abs(frame - first_frame)
+            for chosen_frame in chosen:
+                nearest_distance = min(nearest_distance, abs(frame - chosen_frame))
+            if nearest_distance > farthest_distance:
+                farthest_frame = frame
+                farthest_distance = nearest_distance
+        chosen.append(farthest_frame)
+
+    # Drop
+    while True:
+        all_frames = [first_frame] + chosen
+        too_close = []  # additional frames less than min_frames_apart from another chosen frame
+        for frame in chosen:
+            for other_frame in all_frames:
+                if other_frame != frame and abs(frame - other_frame) < min_frames_apart:
+                    too_close.append(frame)
+                    break
+        if len(too_close) == 0:
+            break
+        drop_frame = None
+        smallest_sum = None
+        for frame in too_close:
+            distance_sum = 0
+            for other_frame in all_frames:
+                distance_sum += abs(frame - other_frame)
+            if smallest_sum is None or distance_sum < smallest_sum:
+                drop_frame = frame
+                smallest_sum = distance_sum
+        chosen.remove(drop_frame)
+    return sorted(chosen)
 
 
 def main():
@@ -383,31 +463,36 @@ def main():
             if predictions_of_split[predictor].sigma is not None:
                 with_sigma = True
 
-        frame = frame_with_most_turning_samples(samples, drive)
-        predictions_world_by_predictor = {}
-        prediction_count = 0  # per predictor: all predictors have the same samples
-        vehicle_count = 0
-        ego_xy = None  # the page starts zoomed in on it
-        if frame is not None:
+        first_frame = frame_with_most_turning_samples(samples, drive)  # the page opens with it
+        frames = []  # in frame order
+        if first_frame is not None:
+            frames = sorted([first_frame] + additional_frames(samples, drive, first_frame, MIN_MOVING_CARS))
+        predictions_world_by_frame = {}  # frame -> predictor -> predictions
+        prediction_count = 0  # per predictor, all frames: all predictors have the same samples
+        frame_entries = []
+        for frame in frames:
+            predictions_world_by_predictor = {}
             for predictor in args.predictors:
                 predictions_world_by_predictor[predictor] = world_bev.predictions_in_world(
                     samples, predictions_of_split[predictor], drive, frame)
-            prediction_count = len(predictions_world_by_predictor[args.predictors[0]])
+            predictions_world_by_frame[frame] = predictions_world_by_predictor
+            prediction_count += len(predictions_world_by_predictor[args.predictors[0]])
             cars = world_bev.cars_at_frame(tracks, frame)
-            vehicle_count = len(cars)
+            ego_xy = None
             for car in cars:
                 if car.track.object_type == "Ego":
                     ego_xy = (float(car.xy[0]), float(car.xy[1]))
+            frame_entries.append(FrameEntry(frame=frame, vehicle_count=len(cars), ego_xy=ego_xy))
 
-        map_svg = world_bev.site_map_svg(tracks, frame, predictions_world_by_predictor)
+        map_svg = world_bev.site_map_svg(tracks, frames, predictions_world_by_frame)
         dot_step = world_bev.median_dot_step(tracks)
-        panels = car_panels(tracks, drive, frame, samples, predictions_of_split)
+        panels = car_panels(tracks, drive, frames, samples, predictions_of_split)
 
         page = drive_template.render(root="../",
                                      label=drive_label(drive),
                                      summary=summary,
-                                     frame=frame,
-                                     vehicle_count=vehicle_count,
+                                     first_frame=first_frame,
+                                     frame_entries=frame_entries,
                                      predictors=args.predictors,
                                      predictor_names=PREDICTOR_NAMES,
                                      drive_legend_entries=drive_legend_entries(),
@@ -416,7 +501,6 @@ def main():
                                      swatch_height=SWATCH_HEIGHT,
                                      map_svg=inline_svg(map_svg.svg),
                                      map_area=map_svg,
-                                     ego_xy=ego_xy,
                                      label_offset=world_bev.EGO_LABEL_OFFSET,
                                      dot_step=round(dot_step, 3),
                                      dot_size=world_bev.TRACK_DOT_SIZE,
@@ -433,11 +517,12 @@ def main():
         cards.append(DriveCard(file_name=file_name,
                                label=drive_label(drive),
                                labeled_track_count=summary.labeled_track_count,
-                               frame=frame,
+                               first_frame=first_frame,
+                               frame_count=len(frames),
                                thumbnail_width=thumbnail_width,
                                thumbnail_height=thumbnail_height))
-        print(f"{drive}: {split}, frame {frame}, {prediction_count} predictions per predictor, "
-              f"dot step {dot_step:.2f} m")
+        print(f"{drive}: {split}, frames {frames} (opens with {first_frame}), "
+              f"{prediction_count} predictions per predictor, dot step {dot_step:.2f} m")
 
     index_path = os.path.join(args.out_dir, "index.html")
     with open(index_path, "w") as f:

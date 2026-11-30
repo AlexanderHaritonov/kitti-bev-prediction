@@ -8,7 +8,7 @@ The parked panels show each parked car's positions around their mean, at true sc
 Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Car boxes and predictions
 in their track's color. No track ids on the map: only the ego track has a label, "ego".
 Parked cars are only boxes: no track, no prediction, no true future.
-Each car box is one SVG group with the id car_<view>_<key>, so the site can find a click on it.
+Each car box is one SVG group with the id car_drive_<key> or car_frame_<frame>_<key>, so the site can find a click on it.
 The error chart shows the error of each predictor per output step, for the info panel of the site.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
@@ -341,7 +341,7 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
 
 def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str], view: str):
     """Each car: its box from above, lightly filled, and a line from its position to the nose.
-    The box is one SVG group with the id car_<view>_<key>; view is "drive" or "frame"."""
+    The box is one SVG group with the id car_<view>_<key>; view is "drive" or "frame_<frame>"."""
     for car in cars:
         color = colors[car.track.track_id]
         corners = box_corners(car)
@@ -409,7 +409,7 @@ def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: 
         if not is_parked(car.track):
             moving_tracks.append(car.track)
     draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_ego_label=True)
-    draw_car_boxes(axes, cars, colors, "frame")
+    draw_car_boxes(axes, cars, colors, f"frame_{frame}")
 
 
 def draw_parked_panel(axes: Axes, track: VehicleTrack, with_title: bool):
@@ -489,19 +489,21 @@ def site_map_axes(figure: Figure, gid: str) -> Axes:
     return axes
 
 
-def site_map_svg(tracks: list[VehicleTrack], frame: int | None,
-                 predictions_world_by_predictor: dict[str, list[PredictionInWorld]]) -> MapSvg:
+def site_map_svg(tracks: list[VehicleTrack], frames: list[int],
+                 predictions_world_by_frame: dict[int, dict[str, list[PredictionInWorld]]]) -> MapSvg:
     """The map of one drive for the site, as SVG with groups on top of each other:
-    axes_drive with the drive view. With a frame also axes_frame with the frame view and the true futures,
-    and axes_predictions_<predictor> with mu and the 1σ ellipses of each predictor.
-    All show the same area, so the page can show some of them and switch without moving the map."""
+    axes_drive with the drive view. Per frame axes_frame_<frame> with the frame view and the true futures,
+    and axes_predictions_<frame>_<predictor> with mu and the 1σ ellipses of each predictor.
+    All show the same area, so the page can show some of them and switch without moving the map.
+    predictions_world_by_frame: frame -> predictor -> predictions."""
     figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
     colors = track_colors(tracks)
     drive_axes = site_map_axes(figure, "axes_drive")
     draw_drive_view(drive_axes, tracks, colors)
     all_axes = [drive_axes]
-    if frame is not None:
-        frame_axes = site_map_axes(figure, "axes_frame")
+    for frame in frames:
+        predictions_world_by_predictor = predictions_world_by_frame[frame]
+        frame_axes = site_map_axes(figure, f"axes_frame_{frame}")
         draw_frame_view(frame_axes, tracks, frame, colors)
         predictors = list(predictions_world_by_predictor.keys())
         if len(predictors) > 0:
@@ -510,7 +512,7 @@ def site_map_svg(tracks: list[VehicleTrack], frame: int | None,
                                                                      tracks))
         all_axes.append(frame_axes)
         for predictor in predictors:
-            predictions_axes = site_map_axes(figure, f"axes_predictions_{predictor}")
+            predictions_axes = site_map_axes(figure, f"axes_predictions_{frame}_{predictor}")
             draw_predictions(predictions_axes,
                              predictions_of_moving_cars(predictions_world_by_predictor[predictor], tracks), colors)
             all_axes.append(predictions_axes)

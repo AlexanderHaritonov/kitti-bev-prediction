@@ -6,8 +6,10 @@
 // The ego label (the only label on the map): it shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
-// Mode selector: the map SVG has one group per mode, both show the same area; style.css hides the other one.
-// Prediction method selector: one group per predictor, the same area too; the rules in the page head hide the others.
+// Mode selector: "Whole drive" or one of the frames. The map SVG has a group for the drive and one per frame,
+// all show the same area; style.css and the rules in the page head hide the others.
+// A change to a frame moves the view to its ego car, the zoom stays. "Whole drive" keeps the view.
+// Prediction method selector: one group per frame and predictor, the same area too; the rules in the page head hide the others.
 // Info panel: a click on a car's box shows the car's info next to the map.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
@@ -28,9 +30,6 @@ var boxLeft = Number(mapElement.dataset.sceneXMin) - SCENE_MARGIN_METRES;
 var boxRight = Number(mapElement.dataset.sceneXMax) + SCENE_MARGIN_METRES;
 var boxBottom = Number(mapElement.dataset.sceneYMin) - SCENE_MARGIN_METRES;
 var boxTop = Number(mapElement.dataset.sceneYMax) + SCENE_MARGIN_METRES;
-var hasEgo = "egoX" in mapElement.dataset;  // no ego position: drives without samples
-var egoX = Number(mapElement.dataset.egoX);
-var egoY = Number(mapElement.dataset.egoY);
 var xAxis = document.getElementById("x-axis");
 var yAxis = document.getElementById("y-axis");
 var grid = document.getElementById("map-grid");
@@ -38,6 +37,31 @@ var dotShapes = map.querySelectorAll('g[id^="axes"] > g[id^="line2d"] > defs > p
 var dotSize = Number(mapElement.dataset.dotSize);  // diameter the dots are drawn with, SVG units; also the largest on screen
 var dotStep = Number(mapElement.dataset.dotStep);  // metres between two dots of a moving track (median of the drive)
 var panZoom = null;
+var mapPage = document.querySelector(".map-page");
+var modeSelect = document.querySelector(".mode-select select");  // null: drive without samples
+
+// The ego car at a frame: the start view and a change to the frame centre on it. Each frame entry has its position.
+// "Whole drive" keeps the ego car of the frame before; on page load that is the frame selected in the HTML.
+var hasEgo = false;
+var egoX = 0;
+var egoY = 0;
+
+function setEgo(option) {
+    hasEgo = "egoX" in option.dataset;
+    egoX = Number(option.dataset.egoX);
+    egoY = Number(option.dataset.egoY);
+}
+
+if (modeSelect !== null) {
+    for (var o = 0; o < modeSelect.options.length; o++) {
+        if (modeSelect.options[o].defaultSelected) {
+            setEgo(modeSelect.options[o]);
+        }
+    }
+    if (modeSelect.value !== "drive") {
+        setEgo(modeSelect.options[modeSelect.selectedIndex]);  // after a reload Firefox keeps the selected entry
+    }
+}
 
 // matplotlib draws each label as glyph shapes in a group with transform="translate(x y) scale(s -s)".
 // (x, y) is the track end, labelOffset points to the right and up (SVG y points down).
@@ -184,6 +208,15 @@ function showStartView() {
         return;
     }
     panZoom.zoomBy(wantedPixelsPerMetre / currentPixelsPerMetre());
+    centreOnEgo();
+}
+
+// The ego car in the middle, the zoom stays.
+function centreOnEgo() {
+    if (!hasEgo) {
+        return;
+    }
+    var sizes = panZoom.getSizes();
     var pixelsPerMetre = currentPixelsPerMetre();
     panZoom.pan({ x: sizes.width / 2 - (egoX - xMin) * pixelsPerMetre,
                   y: sizes.height / 2 - (yMax - egoY) * pixelsPerMetre });
@@ -257,15 +290,26 @@ window.addEventListener("resize", function () {
     drawAxes();
 });
 
-// "drive": the whole drive. "frame": the cars at the frame with the predictions. The view stays where it is.
-var mapPage = document.querySelector(".map-page");
-var modeSelect = document.querySelector(".mode-select select");
+// "drive": the whole drive, the view stays. A frame: the cars at the frame with the predictions, the view moves
+// to its ego car.
+function showSelectedMode() {
+    if (modeSelect.value === "drive") {
+        mapPage.dataset.mode = "drive";
+    } else {
+        mapPage.dataset.mode = "frame";
+        mapPage.dataset.frame = modeSelect.value;
+    }
+}
 
 if (modeSelect !== null) {
-    mapPage.dataset.mode = modeSelect.value;  // after a reload Firefox keeps the selected mode
+    showSelectedMode();  // after a reload Firefox keeps the selected entry
     modeSelect.addEventListener("change", function () {
-        closeCarInfo();  // the boxes of the other mode have other ids
-        mapPage.dataset.mode = modeSelect.value;
+        closeCarInfo();  // the boxes of another mode or frame have other ids
+        showSelectedMode();
+        if (modeSelect.value !== "drive") {
+            setEgo(modeSelect.options[modeSelect.selectedIndex]);
+            centreOnEgo();
+        }
     });
 }
 
@@ -279,8 +323,9 @@ if (predictorSelect !== null) {
     });
 }
 
-// Info panel. Each car box is a group with the id car_drive_<key> or car_frame_<key>, key "ego" or the track id.
-// Its info is the hidden block car_info_<key>. Press and release on the same spot is a click, else a drag.
+// Info panel. Each car box is a group with the id car_drive_<key> or car_frame_<frame>_<key>, key "ego" or the track id.
+// Its info is a hidden block: car_info_<frame>_<key> for the ego car and the moving cars at a frame,
+// car_info_<key> for a parked car. Press and release on the same spot is a click, else a drag.
 // Pointer events, not click: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
 var carPanel = document.querySelector(".car-panel");
 var carInfoBlocks = carPanel.querySelectorAll(".car-info");
@@ -302,8 +347,16 @@ function closeCarInfo() {
 
 function showCarInfo(box) {
     closeCarInfo();
-    var key = box.id.split("_")[2];
-    var block = document.getElementById("car_info_" + key);
+    var parts = box.id.split("_");
+    var block = null;
+    if (parts[1] === "drive") {
+        block = document.getElementById("car_info_" + parts[2]);
+    } else {
+        block = document.getElementById("car_info_" + parts[2] + "_" + parts[3]);
+        if (block === null) {
+            block = document.getElementById("car_info_" + parts[3]);  // a parked car
+        }
+    }
     if (block === null) {
         return;
     }

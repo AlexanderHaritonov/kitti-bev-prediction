@@ -29,9 +29,10 @@ a { color: #2a78d6; }
 /* heading with the mode selector on the left, "All drives" on the right */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
 
-/* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has one group per mode */
-/* and one group per predictor (axes_predictions_<predictor>), shown only in frame mode */
-.map-page[data-mode="drive"] .frame-only, .map-page[data-mode="drive"] #axes_frame,
+/* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has the group axes_drive, */
+/* and per frame axes_frame_<frame> and one group per predictor (axes_predictions_<frame>_<predictor>), */
+/* shown only in frame mode; the rules in the page head of drive.html pick the frame and the predictor */
+.map-page[data-mode="drive"] .frame-only, .map-page[data-mode="drive"] [id^="axes_frame_"],
 .map-page[data-mode="drive"] [id^="axes_predictions_"] { display: none; }
 .map-page[data-mode="frame"] .drive-only, .map-page[data-mode="frame"] #axes_drive { display: none; }
 /* Mode selector: the drive name above the selector, the name in the h1 font */

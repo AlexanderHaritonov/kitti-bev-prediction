@@ -10,7 +10,8 @@
      loading="lazy" alt="tracks of {{ card.label }}">
 <span class="name">{{ card.label }}</span>
 <span class="meta">{{ card.labeled_track_count }} track{{ "" if card.labeled_track_count == 1 else "s" }} ·
-{% if card.frame is none %}no samples{% else %}frame {{ card.frame }}{% endif %}</span>
+{% if card.first_frame is none %}no samples{% else %}frame {{ card.first_frame }}
+{%- if card.frame_count > 1 %} + {{ card.frame_count - 1 }} more{% endif %}{% endif %}</span>
 </a>
 {% endfor %}
 </div>

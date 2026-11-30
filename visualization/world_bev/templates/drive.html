@@ -2,29 +2,47 @@
 {% from "legend.html" import legend %}
 {% block title %}{{ label }}: world BEV{% endblock %}
 {% block head %}
-{# rules per predictor: style.css cannot match data-predictor to the group id or the scores' class #}
-{# hide the other predictors' groups, mark the selected predictor's scores in the info panel #}
+{# rules per frame and predictor: style.css cannot match data-frame and data-predictor to the group ids or classes #}
+{# hide the other frames' groups and texts and the other predictors' groups, mark the selected predictor's scores #}
 <style>
 {% for predictor in predictors %}
-.map-page:not([data-predictor="{{ predictor }}"]) #axes_predictions_{{ predictor }} { display: none; }
 .map-page[data-predictor="{{ predictor }}"] .scores-{{ predictor }} { border-left-color: #52514e; background: #fcfcfb; }
+{% endfor %}
+{% for entry in frame_entries %}
+.map-page:not([data-frame="{{ entry.frame }}"]) #axes_frame_{{ entry.frame }},
+.map-page:not([data-frame="{{ entry.frame }}"]) .frame-{{ entry.frame }} { display: none; }
+{% for predictor in predictors %}
+.map-page:not([data-frame="{{ entry.frame }}"]) #axes_predictions_{{ entry.frame }}_{{ predictor }},
+.map-page:not([data-predictor="{{ predictor }}"]) #axes_predictions_{{ entry.frame }}_{{ predictor }} { display: none; }
+{% endfor %}
 {% endfor %}
 </style>
 {% endblock %}
 {% block body %}
 {# data-mode: "drive" or "frame"; style.css hides the other mode, map_zoom.js switches it #}
-{# data-predictor: the predictor shown in frame mode; the rules above hide the others, map_zoom.js switches it #}
-<div class="map-page" data-mode="{{ 'drive' if frame is none else 'frame' }}" data-predictor="{{ predictors[0] }}">
+{# data-frame: the frame shown in frame mode; data-predictor: its predictor. The rules above hide the others, map_zoom.js switches them #}
+{% if first_frame is none %}
+<div class="map-page" data-mode="drive" data-predictor="{{ predictors[0] }}">
+{% else %}
+<div class="map-page" data-mode="frame" data-frame="{{ first_frame }}" data-predictor="{{ predictors[0] }}">
+{% endif %}
 <div class="page-head">
-{% if frame is none %}
+{% if first_frame is none %}
 <h1>{{ label | capitalize }}. No samples, so no predictions.</h1>
 {% else %}
+{# each frame entry has the position of its ego car: the view moves to it #}
 <h1><span class="mode-select">{{ label | capitalize }}
 <select aria-label="Map mode">
 <option value="drive">Whole drive</option>
-<option value="frame" selected>Frame {{ frame }}</option>
+{% for entry in frame_entries %}
+<option value="{{ entry.frame }}"{% if entry.frame == first_frame %} selected{% endif %}
+{%- if entry.ego_xy is not none %} data-ego-x="{{ entry.ego_xy[0] }}" data-ego-y="{{ entry.ego_xy[1] }}"{% endif %}>Frame {{ entry.frame }}</option>
+{% endfor %}
 </select></span>
-<span class="frame-only">with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible.
+<span class="frame-only">
+{% for entry in frame_entries %}
+<span class="frame-{{ entry.frame }}">with {{ entry.vehicle_count }} vehicle{{ "" if entry.vehicle_count == 1 else "s" }} visible.</span>
+{% endfor %}
 <label class="predictor-select">Prediction method:
 <select>
 {% for predictor in predictors %}
@@ -35,7 +53,7 @@
 <a href="../index.html">All drives</a>
 </div>
 <div class="drive-only">{{ legend(drive_legend_entries, swatch_width, swatch_height) }}</div>
-{% if frame is not none %}
+{% if first_frame is not none %}
 <div class="frame-only">{{ legend(frame_legend_entries, swatch_width, swatch_height) }}</div>
 {% endif %}
 <div class="map-layout">
@@ -47,8 +65,7 @@
          data-y-min="{{ map_area.y_min }}" data-y-max="{{ map_area.y_max }}"
          data-scene-x-min="{{ map_area.scene_x_min }}" data-scene-x-max="{{ map_area.scene_x_max }}"
          data-scene-y-min="{{ map_area.scene_y_min }}" data-scene-y-max="{{ map_area.scene_y_max }}"
-         data-label-offset="{{ label_offset }}" data-dot-step="{{ dot_step }}" data-dot-size="{{ dot_size }}"
-         {%- if ego_xy is not none %} data-ego-x="{{ ego_xy[0] }}" data-ego-y="{{ ego_xy[1] }}"{% endif %}>
+         data-label-offset="{{ label_offset }}" data-dot-step="{{ dot_step }}" data-dot-size="{{ dot_size }}">
       {{- map_svg | safe }}</div>
   </div>
   <svg id="x-axis" class="axis"></svg>

@@ -1,7 +1,7 @@
 # World BEV website
 
 A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
-the whole drive, and one frame with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman` or `kalman_speed`.
+the whole drive, and one of up to 5 frames with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman` or `kalman_speed`.
 A click on a car's box shows the car's info in a panel right of the map.
 The legend and all text are HTML, not part of the SVG.
 
@@ -28,9 +28,9 @@ All in `visualization/world_bev/`. Run from the project folder:
   Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
 - Predictions: `draw_true_futures` (dashed) and `draw_predictions` (μ and 1σ ellipses), apart, so they can go into different groups.
   Parked cars have no prediction and no true future on the map (`predictions_of_moving_cars`), only their box,
-  even when they have a sample at the frame (80 parked cars at the page frames). The data and the metrics keep them.
-- `site_map_svg(tracks, frame, predictions_world_by_predictor)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
-  One axes per group on top of each other: `axes_drive`; with a frame also `axes_frame` (frame view and true futures) and `axes_predictions_<predictor>` per predictor (μ and 1σ).
+  even when they have a sample at the frame (157 parked cars at the page frames). The data and the metrics keep them.
+- `site_map_svg(tracks, frames, predictions_world_by_frame)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
+  One axes per group on top of each other: `axes_drive`; per frame `axes_frame_<frame>` (frame view and true futures) and `axes_predictions_<frame>_<predictor>` per predictor (μ and 1σ).
   The true futures come from the first predictor: all predictors have the same samples.
   Each axes also takes the data boxes of all others, so all show the same area; if not, it stops.
 - `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view, the true futures and the predictions of one predictor.
@@ -67,7 +67,7 @@ All in `visualization/world_bev/`. Run from the project folder:
 ## Vehicle boxes
 
 - Each vehicle at the frame (frame view) and each parked car (drive view) is its box from above, at true size: outline and a light fill (`CAR_FILL_OPACITY`) in its color, and a line from its position (the middle of the box) to the middle of the front edge.
-- The box is one polygon (fill and outline) in a group with the id `car_<view>_<key>`: view `drive` or `frame`, key `ego` or the track id (`car_key()`).
+- The box is one polygon (fill and outline) in a group with the id `car_<view>_<key>`: view `drive` or `frame_<frame>`, key `ego` or the track id (`car_key()`).
   zorder 2, as the lines: the outline is on top of the tracks, as before.
 - The box zooms with the map; its lines keep their width on screen. Track dots stay dots.
 - Size: `VehicleTrack.length`, `width`, from the `l`, `w` columns. Ego: VW Passat B6, 4.765 × 1.82 m, written into the CSV by `data_prep/transform_vehicle_poses_to_world.py`.
@@ -81,12 +81,20 @@ All in `visualization/world_bev/`. Run from the project folder:
   `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
   `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the selector shows it.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
-- `drive.html`: title, mode switch, prediction method selector, legend per mode, the map SVG inlined and zoomable, the info panel.
-- Info panel: `car_panels()` → `CarPanels`: the info of all parked cars of the drive, and of the ego car and the moving cars at the frame
+- `drive.html`: title, mode selector, prediction method selector, legend per mode, the map SVG inlined and zoomable, the info panel.
+- Info panel: `car_panels()` → `CarPanels`: the info of all parked cars of the drive, and of the ego car and the moving cars at each frame
   (`car_info.ParkedCarInfo`, `car_info.MovingCarInfo`), and the SVGs of the jitter panels and error charts by car key.
+  The key of a parked car is `car_key()`, of a car at a frame `<frame>_<car_key()>`: the motion, sample and scores depend on the frame.
+- Frames per drive: the first is `frame_with_most_turning_samples()`, the page opens with it.
+  `additional_frames()` adds up to `MAX_ADDITIONAL_FRAMES` (4), greedy, spread over the drive:
+  - Candidates: frames of t with at least `MIN_MOVING_CARS` (2) moving samples, the ego car counted, at least `MIN_SECONDS_BETWEEN_FRAMES` (4 s) from the first frame.
+  - Choose: the earliest and the latest candidate, then the candidate farthest from its nearest chosen frame (the first frame included), if tied the earliest.
+  - Drop: while two chosen frames are less than 4 s apart, drop the additional frame in such a pair with the smallest sum of distances to the other chosen frames.
+  - 104 frames on 36 pages: 12 drives keep only the first frame, 11 get all 4 more.
+  - `FrameEntry` per frame: the frame, its vehicle count and the ego car's position, for the selector and the title.
   `chart_legend_entries()`: "error" and "1σ toward the true position", gray. `legend_chart_predictor()`: the predictor's line in the chart, before its name.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
-- `main`: loops over all drives, picks the frame, renders the pages, copies `style.css` and `map_zoom.js`.
+- `main`: loops over all drives, picks the frames, renders the pages, copies `style.css` and `map_zoom.js`.
   `--predictors` (default `kalman kalman_speed`): the predictions to show, one selector entry each.
   `PREDICTOR_NAMES`: the name of each predictor in the selector; `main` stops for a predictor without a name.
 
@@ -104,7 +112,7 @@ site/world_bev/thumbnails/drive_<number>.png
 
 - File names without the date: all drives are from 2011_09_26. `main` stops if two drives get the same name.
 
-- 37 drive pages, 0.65 MB on average, the largest 2.3 MB (drive 0023, 156 parked cars; 170 kB gzipped). Cloudflare Pages allows 25 MiB per file.
+- 37 drive pages, 1.0 MB on average, the largest 3.1 MB (drive 0057, 5 frames; 530 kB gzipped). Cloudflare Pages allows 25 MiB per file.
 - Zoom: mouse wheel zooms, dragging pans, on the inlined SVG.
   Lines and dots keep their size on screen, 1 SVG unit is 1 px: CSS `vector-effect: non-scaling-stroke` for lines,
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
@@ -115,22 +123,28 @@ site/world_bev/thumbnails/drive_<number>.png
   Example drive 0023 (0.94 m): start view 10.6 px/m, dots 5 px; whole drive 1.5 px/m, dots 3 px.
   The ego label: matplotlib writes it as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
   around the track end; the end is (x, y) minus `EGO_LABEL_OFFSET` (`data-label-offset` on `#map`).
-- Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
-  The mode selector, a `<select>` with "Whole drive" and "Frame 67", is under the drive name, as the prediction method selector is under its label.
-  JS sets `data-mode` on change, and on page load from the selected entry: after a reload Firefox keeps it. Both groups show the same area, so the view stays where it is.
-  Page load: frame mode. Drives without samples: drive mode only, no selector.
+- Map modes: `data-mode="drive"` or `"frame"` on `.map-page`, in frame mode also `data-frame="<frame>"`.
+  CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG groups (`#axes_drive`, `axes_frame_*`).
+  `drive.html` writes rules per frame into the page head: they hide `#axes_frame_<frame>` and the vehicle count (`.frame-<frame>`) unless `data-frame` is that frame.
+  The mode selector, a `<select>` with "Whole drive" and one entry per frame in frame order, is under the drive name, as the prediction method selector is under its label.
+  The values are `drive` or the frame number; each frame entry has its ego car's position (`data-ego-x`, `data-ego-y`).
+  JS sets `data-mode` and `data-frame` on change, and on page load from the selected entry: after a reload Firefox keeps it.
+  All groups show the same area. "Whole drive" keeps the view; a frame moves the view to its ego car, the zoom stays.
+  Page load: frame mode, the first frame. Drives without samples: drive mode only, no selector.
 - Prediction method selector: `data-predictor` on `.map-page`, a `<select>` after the vehicle count, the label "Prediction method:" above it, both in the h1 font at 16 px, only in frame mode.
   Label bold. Both selectors dark at 16 px, their lists of entries light.
   Entries "Kalman, fixed process variance" and "Kalman, speed-dependent process variance" (`PREDICTOR_NAMES`).
-  `drive.html` writes one CSS rule per predictor into the page head: it hides `#axes_predictions_<predictor>` unless `data-predictor` is that predictor.
+  `drive.html` writes one CSS rule per frame and predictor into the page head: it hides `#axes_predictions_<frame>_<predictor>` unless `data-frame` is that frame and `data-predictor` that predictor.
   `style.css` cannot do this: it cannot match the attribute value to the group id. `style.css` hides all predictions groups in drive mode.
+  The selector is the same for all frames.
   JS sets `data-predictor` on change, and on page load from the selected entry: after a reload Firefox keeps it. All groups show the same area, so the view stays where it is.
 - Zoom and drag limit: the view stays inside the scene's box plus 10 m (`SCENE_MARGIN_METRES` in JS).
   The box is everything drawn in both views without the labels (matplotlib's `dataLim`), `data-scene-*` on `#map`. The same box in both modes.
   Zoomed out at most, the whole box fits into the map. Where the box is narrower than the view, it stays in the middle.
   The smallest zoom is set again after every resize; svg-pan-zoom's `beforePan` corrects every pan.
-- Start view (load, refresh, window resize): the ego car at the frame in the middle, 60 m on the shorter side (`START_VIEW_METRES` in JS).
-  The ego position comes as `data-ego-x`, `data-ego-y` on `#map`. Without it (no samples) or for a smaller drive: the whole drive.
+- Start view (load, refresh, window resize): the ego car at the selected frame in the middle, 60 m on the shorter side (`START_VIEW_METRES` in JS).
+  The ego position comes from the frame's entry in the mode selector; with "Whole drive" selected, from the frame selected before
+  (on page load, the frame selected in the HTML). Without it (no samples) or for a smaller drive: the whole drive.
   Reset shows the whole drive.
 - Axes and grid: not in the map SVG, so they do not zoom away. Two empty `<svg>` strips (left, bottom) and a grid `<svg>` behind the transparent map.
   On every pan and zoom (`onUpdatedCTM`), JS works out the visible metres from the map limits (`data-` attributes on `#map`) and redraws ticks and grid lines,
@@ -141,13 +155,14 @@ site/world_bev/thumbnails/drive_<number>.png
   Under the map the hint and "Parked cars: 6 of 7 under 0.2 m RMS", plain text.
 - Info panel: right of the map, in the column of "x East (m)", as high as the map; it scrolls if the info is taller.
   Under 700 px it lies over the bottom of the window (at most half its height), only while a car is shown.
-  - A click on a car's box shows the block `car_info_<key>` and draws the box's outline 3 px wide (class `selected`).
-    Parked cars in both modes; the ego car and the moving cars only in frame mode, where they are boxes.
+  - A click on a car's box shows its block and draws the box's outline 3 px wide (class `selected`).
+    Parked cars in both modes, block `car_info_<key>`; the ego car and the moving cars only in frame mode, where they are boxes,
+    block `car_info_<frame>_<key>`. JS looks for the frame's block first, then the parked one.
   - Press and release less than 4 px apart (`CLICK_MOVE_PIXELS`) is a click, else a drag of the map.
     Pointer events, not `click`: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
     A double click on a car shows its info and zooms in, as before.
   - Track lines, μ, 1σ and labels have `pointer-events: none`: a click on them reaches the box below.
-  - Closes with ×, Escape, a click on the empty map, and a change of the mode (the boxes of the other mode have other ids).
+  - Closes with ×, Escape, a click on the empty map, and a change of the mode or frame (the boxes there have other ids).
   - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
   - Parked car: size, frames, RMS and largest distance from the mean, the jitter panel (1 m × 1 m, the 0.2 m circle).
   - Ego and moving car: size, frames; at the frame speed, acceleration, yaw rate, distance to the ego car;
@@ -159,9 +174,9 @@ site/world_bev/thumbnails/drive_<number>.png
     The block of the selected predictor has a dark left border (one rule per predictor in the page head, as for the groups).
     The error chart. Without a sample: "No sample at this frame".
   - Parked cars have no predictions in the panel, even with a sample.
-- Names: "drive 0011". Index cards: track count and frame, no split.
+- Names: "drive 0011". Index cards: track count and the first frame, "frame 11 + 4 more" if there are more; no split.
   Drive page title in two lines, "/" marks the second: drive mode "Drive 0023 / [Whole drive]";
-  frame mode "Drive 0023 with 6 vehicles visible. Prediction method: / [Frame 67] [selector]";
+  frame mode "Drive 0023 with 6 vehicles visible. Prediction method: / [Frame 67] [selector]", the vehicle count of the selected frame;
   the frame number only in the mode selector;
   without samples "Drive 0048. No samples, so no predictions."
   Legend always in one line, scrolls sideways on narrow screens. Short labels; the longer text is a tooltip (`LegendEntry.tooltip`).
@@ -220,3 +235,7 @@ site/world_bev/thumbnails/drive_<number>.png
 ## Decisions (2026-12-01)
 
 1. The mode switch "Whole drive | Frame 67" became a selector under the drive name, in the style of the prediction method selector.
+2. Up to 4 more frames per drive, each an entry in the mode selector. Frames with at least 2 moving cars, the ego car counted,
+   spread over the drive, at least 4 s apart. Greedy, not the best spread. N = 2 gives 104 frames, N = 3 only 71.
+   Candidates within 4 s of the first frame are left out before choosing: else an end next to it was dropped with nothing in its place.
+   A change to a frame moves the view to its ego car: frames 4 s apart can be 40 m and more apart.

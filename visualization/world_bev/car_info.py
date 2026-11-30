@@ -1,7 +1,7 @@
 """Data of the info panel of a drive page: one entry per car the page can show. Numbers only, no drawing.
 
 Parked cars: how much their positions jitter around their mean.
-The ego car and the moving cars at the page's frame: size, frames, motion, the sample with t at the frame,
+The ego car and the moving cars at each frame of the page: size, frames, motion, the sample with t at the frame,
 and the scores of each predictor on that sample.
 Positions are raw, not smoothed: speeds, accelerations and yaw rates are differences between the positions
 MOTION_HALF_WINDOW_FRAMES before and after a frame, about 1 s apart.
@@ -75,8 +75,9 @@ class PredictorScores:
 
 @dataclass
 class MovingCarInfo:
-    """The ego car or a moving car at the page's frame."""
-    key: str  # "ego" or the track id, for HTML ids
+    """The ego car or a moving car at one frame of the page."""
+    key: str  # "<frame>_ego" or "<frame>_<track id>", for HTML ids
+    frame: int  # the motion, the sample and the scores are at this frame
     track_id: int
     object_type: str  # Car, Van, Truck or Ego
     color: str
@@ -265,7 +266,8 @@ def moving_car_info(car: world_bev.CarPose, ego: world_bev.CarPose | None, color
         for predictor in predictions_by_predictor:
             scores.append(predictor_scores(samples, sample_index, predictor, predictions_by_predictor[predictor]))
 
-    return MovingCarInfo(key=world_bev.car_key(track),
+    return MovingCarInfo(key=f"{frame}_{world_bev.car_key(track)}",
+                         frame=frame,
                          track_id=track.track_id,
                          object_type=track.object_type,
                          color=color,
