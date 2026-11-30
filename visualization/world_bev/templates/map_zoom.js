@@ -7,7 +7,7 @@
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
 // Mode switch: the map SVG has one group per mode, both show the same area; style.css hides the other one.
-// Predictor switch: one group per predictor, the same area too; the rules in the page head hide the others.
+// Prediction method selector: one group per predictor, the same area too; the rules in the page head hide the others.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
@@ -274,18 +274,11 @@ for (var m = 0; m < modeButtons.length; m++) {
 }
 
 // The predictions of one predictor in frame mode. The view stays where it is.
-var predictorButtons = document.querySelectorAll(".predictor-switch button");
+var predictorSelect = document.querySelector(".predictor-select select");
 
-function showPredictor(predictor) {
-    mapPage.dataset.predictor = predictor;
-    for (var i = 0; i < predictorButtons.length; i++) {
-        var pressed = predictorButtons[i].dataset.predictor === predictor;
-        predictorButtons[i].setAttribute("aria-pressed", pressed ? "true" : "false");
-    }
-}
-
-for (var p = 0; p < predictorButtons.length; p++) {
-    predictorButtons[p].addEventListener("click", function (event) {
-        showPredictor(event.currentTarget.dataset.predictor);
+if (predictorSelect !== null) {
+    mapPage.dataset.predictor = predictorSelect.value;  // after a reload Firefox keeps the selected method
+    predictorSelect.addEventListener("change", function () {
+        mapPage.dataset.predictor = predictorSelect.value;
     });
 }

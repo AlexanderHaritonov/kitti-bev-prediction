@@ -22,14 +22,13 @@
 <button type="button" data-mode="drive" aria-pressed="false">Whole drive</button>
 <button type="button" data-mode="frame" aria-pressed="true">Frame {{ frame }}</button>
 </span>
-<span class="frame-only">Frame {{ frame }} with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible,
-{{ prediction_count }} prediction{{ "" if prediction_count == 1 else "s" }}:
-<span class="predictor-switch" role="group" aria-label="predictor">
+<span class="frame-only">with {{ vehicle_count }} vehicle{{ "" if vehicle_count == 1 else "s" }} visible.
+<label class="predictor-select">Prediction method:
+<select>
 {% for predictor in predictors %}
-<button type="button" data-predictor="{{ predictor }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
-{{- predictor | replace("_", " ") | capitalize }}</button>
+<option value="{{ predictor }}">{{ predictor_names[predictor] }}</option>
 {% endfor %}
-</span></span></h1>
+</select></label></span></h1>
 {% endif %}
 <a href="../index.html">All drives</a>
 </div>

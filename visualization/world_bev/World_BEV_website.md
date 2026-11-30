@@ -1,7 +1,7 @@
 # World BEV website
 
 A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
-the whole drive, and one frame with predictions. In frame mode a second switch picks the predictor: `kalman` or `kalman_speed`.
+the whole drive, and one frame with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman` or `kalman_speed`.
 The legend and all text are HTML, not part of the SVG.
 
 ## Files
@@ -69,12 +69,13 @@ All in `visualization/world_bev/`. Run from the project folder:
 - Legend, one function per entry, each returns a `LegendEntry` (label, swatch lines, dots, ellipses; px) in the plot's colors and line widths,
   at their size on the map (`LEGEND_SCALE` 1):
   `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
-  `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the switch shows it.
+  `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the selector shows it.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
-- `drive.html`: title, mode switch, predictor switch, legend per mode, the map SVG inlined and zoomable, the parked panels below.
+- `drive.html`: title, mode switch, prediction method selector, legend per mode, the map SVG inlined and zoomable, the parked panels below.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
 - `main`: loops over all drives, picks the frame, renders the pages, copies `style.css` and `map_zoom.js`.
-  `--predictors` (default `kalman kalman_speed`): the predictions to show, one switch button each.
+  `--predictors` (default `kalman kalman_speed`): the predictions to show, one selector entry each.
+  `PREDICTOR_NAMES`: the name of each predictor in the selector; `main` stops for a predictor without a name.
 
 ## Site
 
@@ -104,10 +105,12 @@ site/world_bev/thumbnails/drive_<number>.png
 - Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
   The switch "Whole drive | Frame 67" is in the title line, right after the drive name; JS sets `data-mode` and `aria-pressed`. Both groups show the same area, so the view stays where it is.
   Page load: frame mode. Drives without samples: drive mode only, no switch.
-- Predictor switch: `data-predictor` on `.map-page`, one button per predictor after the prediction count ("Kalman | Kalman speed"), only in frame mode.
+- Prediction method selector: `data-predictor` on `.map-page`, a `<select>` after the vehicle count, the label "Prediction method:" above it, both in the h1 font at 16 px, only in frame mode.
+  Label bold; the selector dark like the pressed mode button, its list of entries light.
+  Entries "Kalman, fixed process variance" and "Kalman, speed-dependent process variance" (`PREDICTOR_NAMES`).
   `drive.html` writes one CSS rule per predictor into the page head: it hides `#axes_predictions_<predictor>` unless `data-predictor` is that predictor.
   `style.css` cannot do this: it cannot match the attribute value to the group id. `style.css` hides all predictions groups in drive mode.
-  JS sets `data-predictor` and `aria-pressed`. Page load: the first predictor. All groups show the same area, so the view stays where it is.
+  JS sets `data-predictor` on change, and on page load from the selected entry: after a reload Firefox keeps it. All groups show the same area, so the view stays where it is.
 - Zoom and drag limit: the view stays inside the scene's box plus 10 m (`SCENE_MARGIN_METRES` in JS).
   The box is everything drawn in both views without the labels (matplotlib's `dataLim`), `data-scene-*` on `#map`. The same box in both modes.
   Zoomed out at most, the whole box fits into the map. Where the box is narrower than the view, it stays in the middle.
@@ -123,7 +126,8 @@ site/world_bev/thumbnails/drive_<number>.png
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
   The parked panels are below, one scroll down; a link under the map ("Parked cars: 6 of 7 under 0.2 m RMS ↓") leads there.
 - Names: "drive 0011". Index cards: track count and frame, no split.
-  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, frame and counts in one line, "Drive 0023 [switch] Frame 67 with 6 vehicles visible, 3 predictions: [Kalman | Kalman speed]";
+  Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, vehicle count and selector in one line, "Drive 0023 [Whole drive | Frame 67] with 6 vehicles visible. [Prediction method / selector]";
+  the frame number only on the switch;
   without samples "Drive 0048. No samples, so no predictions."
   Legend always in one line, scrolls sideways on narrow screens. Short labels; the longer text is a tooltip (`LegendEntry.tooltip`).
 
@@ -164,3 +168,6 @@ site/world_bev/thumbnails/drive_<number>.png
 1. Two predictors on the site, `kalman` and `kalman_speed`, with a switch in frame mode. One SVG group per predictor, as for the modes:
    one svg-pan-zoom, the view stays when switching. The true futures are the same for all predictors, so they are in `axes_frame`.
 2. Legend: "μ" and "1σ per step" without the predictor's name.
+3. The switch became a selector "Prediction method", the label above it. Names say what differs, the process variance:
+   "fixed variance" could be read as a fixed 1σ, but 1σ grows with the step in both. No prediction count in the title,
+   no "Frame 67" in the text: the switch shows it.

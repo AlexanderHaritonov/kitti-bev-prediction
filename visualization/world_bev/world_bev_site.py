@@ -2,7 +2,7 @@
 
 A drive page shows the map, zoomable (svg-pan-zoom), and the parked cars below. A switch on the page shows the map
 in one of two modes: the whole drive, or one frame with the predictions made at that frame.
-In frame mode a second switch shows the predictions of one predictor (--predictors).
+In frame mode a selector "Prediction method" shows the predictions of one predictor (--predictors).
 The frame: the most turning samples, then the most samples, then the earliest.
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
@@ -33,6 +33,12 @@ TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templa
 STATIC_FILES = ["style.css", "map_zoom.js"]  # copied from TEMPLATES_DIR into the site as they are
 SVG_PAN_ZOOM_URL = "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"
 DEFAULT_PREDICTORS = ["kalman", "kalman_speed"]
+PREDICTOR_NAMES = {  # predictor -> name in the "Prediction method" selector
+    "constant_position": "Constant position",
+    "constant_velocity": "Constant velocity",
+    "kalman": "Kalman, fixed process variance",
+    "kalman_speed": "Kalman, speed-dependent process variance",
+}
 
 SWATCH_WIDTH = 28  # px
 SWATCH_HEIGHT = 14  # px
@@ -248,6 +254,9 @@ def main():
                         help=f"predictions to show (default: {' '.join(DEFAULT_PREDICTORS)})")
     parser.add_argument("--out-dir", default=SITE_DIR, help="folder of the site (default: site/world_bev)")
     args = parser.parse_args()
+    for predictor in args.predictors:
+        if predictor not in PREDICTOR_NAMES:
+            raise ValueError(f"no name for predictor {predictor} in PREDICTOR_NAMES")
 
     all_tracks = read_vehicle_tracks()
     drives = []
@@ -320,7 +329,7 @@ def main():
                                      frame=frame,
                                      vehicle_count=vehicle_count,
                                      predictors=args.predictors,
-                                     prediction_count=prediction_count,
+                                     predictor_names=PREDICTOR_NAMES,
                                      drive_legend_entries=drive_legend_entries(),
                                      frame_legend_entries=frame_legend_entries(with_sigma),
                                      swatch_width=SWATCH_WIDTH,
