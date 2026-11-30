@@ -2,10 +2,12 @@
 {% from "legend.html" import legend %}
 {% block title %}{{ label }}: world BEV{% endblock %}
 {% block head %}
-{# one rule per predictor: style.css cannot match data-predictor to the group id #}
+{# rules per predictor: style.css cannot match data-predictor to the group id or the scores' class #}
+{# hide the other predictors' groups, mark the selected predictor's scores in the info panel #}
 <style>
 {% for predictor in predictors %}
 .map-page:not([data-predictor="{{ predictor }}"]) #axes_predictions_{{ predictor }} { display: none; }
+.map-page[data-predictor="{{ predictor }}"] .scores-{{ predictor }} { border-left-color: #52514e; background: #fcfcfb; }
 {% endfor %}
 </style>
 {% endblock %}
@@ -51,24 +53,18 @@
   </div>
   <svg id="x-axis" class="axis"></svg>
   <span class="axis-label x-label">x East (m)</span>
+  {% include "car_info.html" %}
 </div>
 <div class="below-map">
-  <span class="hint">Mouse wheel or the buttons zoom, dragging pans, double click zooms in, Reset shows the whole drive.</span>
-  {% if panels_svg is none %}
+  <span class="hint">Mouse wheel or the buttons zoom, dragging pans, double click zooms in, Reset shows the whole drive.
+  A click on a car shows its details.</span>
+  {% if summary.parked_count == 0 %}
   <span class="hint">No parked cars</span>
   {% else %}
-  <a href="#parked-cars">Parked cars: {{ summary.dot_count }} of {{ summary.parked_count }} under {{ dot_rms }} m RMS ↓</a>
+  <span class="hint">Parked cars: {{ summary.dot_count }} of {{ summary.parked_count }} under {{ dot_rms }} m RMS</span>
   {% endif %}
 </div>
 </div>
-{% if panels_svg is none %}
-<h2 id="parked-cars">Parked cars</h2>
-<p>No parked cars.</p>
-{% else %}
-<h2 id="parked-cars">Parked cars: {{ summary.dot_count }} of {{ summary.parked_count }} under {{ dot_rms }} m RMS</h2>
-<p>Jitter around their mean. Dashed circle: {{ dot_rms }} m.</p>
-<div id="parked" class="figure">{{ panels_svg | safe }}</div>
-{% endif %}
 <script src="{{ svg_pan_zoom_url }}"></script>
 <script src="../map_zoom.js"></script>
 {% endblock %}

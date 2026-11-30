@@ -2,6 +2,7 @@
 
 A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
 the whole drive, and one frame with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman` or `kalman_speed`.
+A click on a car's box shows the car's info in a panel right of the map.
 The legend and all text are HTML, not part of the SVG.
 
 ## Files
@@ -12,25 +13,32 @@ All in `visualization/world_bev/`. Run from the project folder:
 | File | Holds |
 |---|---|
 | `plot_world_bev.py` | geometry (numpy only), drawing (matplotlib), the SVG and thumbnail writers |
-| `world_bev_site.py` | data for the pages (legend entries, cards), renders the templates, builds the site |
-| `templates/` | Jinja templates `base.html`, `index.html`, `drive.html`, `legend.html` (macros); `style.css`, `map_zoom.js` copied as they are |
+| `car_info.py` | numbers of the info panel: motion, sample, scores per predictor (numpy only, no drawing) |
+| `world_bev_site.py` | data for the pages (legend entries, cards, info panel), renders the templates, builds the site |
+| `templates/` | Jinja templates `base.html`, `index.html`, `drive.html`, `legend.html` (macros), `car_info.html` (info panel, included by `drive.html`); `style.css`, `map_zoom.js` copied as they are |
 
 ## SVG side: `plot_world_bev.py`
 
 - Line widths, dot sizes and the dash pattern become named constants next to the colors. The HTML legend uses the same values.
-  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), labels 11 px, μ 3 px, 1σ 1.5 px.
+  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), the ego label 11 px, μ 3 px, 1σ 1.5 px.
   μ is wider than the track, so it shows on its own track.
 - Two views. `draw_drive_view`: the ego and moving tracks, each parked car as one box at its mean position and mean yaw (`parked_pose`), no dots.
   `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them. Parked cars without dots.
-  Parked cars have their label at the box. Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
+  No track ids on the map: only the ego track has a label, "ego", at its end (`draw_ego_label`).
+  Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
 - Predictions: `draw_true_futures` (dashed) and `draw_predictions` (μ and 1σ ellipses), apart, so they can go into different groups.
+  Parked cars have no prediction and no true future on the map (`predictions_of_moving_cars`), only their box,
+  even when they have a sample at the frame (80 parked cars at the page frames). The data and the metrics keep them.
 - `site_map_svg(tracks, frame, predictions_world_by_predictor)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
   One axes per group on top of each other: `axes_drive`; with a frame also `axes_frame` (frame view and true futures) and `axes_predictions_<predictor>` per predictor (μ and 1σ).
   The true futures come from the first predictor: all predictors have the same samples.
   Each axes also takes the data boxes of all others, so all show the same area; if not, it stops.
 - `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view, the true futures and the predictions of one predictor.
-- `parked_panels_svg(parked_tracks)` → SVG text: the strip of parked panels. A separate SVG, so it does not zoom with the map.
-- Both return text, not a file: the site puts it into the page, `main` writes it to `plots/`.
+- `parked_panels_svg(parked_tracks)` → SVG text: the strip of parked panels, with titles. Only for `plots/`.
+- `parked_panel_svg(track)` → SVG text: the panel of one parked car, without title, for the info panel.
+- `error_chart_svg(seconds_ahead, errors, sigma_radii)` → SVG text: per predictor the error per output step (solid)
+  and the 1σ radius toward the true position (dashed), for the info panel. No legend: the HTML has it.
+- All return text, not a file: the site puts it into the page, `main` writes it to `plots/`.
 - `write_thumbnail_png(png_path, tracks)`: the whole drive, no axes, no text, about 400 px wide.
   Thin lines and small dots (`THUMBNAIL_TRACK_LINE_WIDTH`, `THUMBNAIL_TRACK_DOT_SIZE`): with the map's sizes a whole drive becomes a thick band.
 - `main`: one drive to `plots/`, SVG only.
@@ -45,13 +53,13 @@ All in `visualization/world_bev/`. Run from the project folder:
 | ego | black `#0b0b0b` |
 | parked | gray `#898781` |
 | moving | `TRACK_COLORS` in turn, by track id: blue, orange, aqua, green, violet, red |
-| car at the frame, μ, 1σ, track label | the car's track color |
+| car at the frame, μ, 1σ | the car's track color |
 | true future | dark gray `#52514e` |
 | grid | `#d5d3cc` |
+| predictors in the error chart | `CHART_COLORS` in the order of `--predictors`: dark gray, blue, orange, aqua |
 
 - `track_colors(tracks)`: track id → color, for the drawing functions.
 - No yellow and magenta: too little contrast on stone. The order keeps tracks next in id order apart, also for colorblind readers.
-- Track labels in aqua, orange and parked gray have low contrast on stone (2.3 to 3 : 1; text normally needs 4.5 : 1).
 - Legend: "moving vehicles" shows the first three colors. μ and 1σ have gray swatches, the tooltip says "in the vehicle's color".
   No legend entries for parked cars and car boxes: the boxes explain themselves.
 - Parked panels: dots gray, the dashed 0.2 m circle dark gray.
@@ -59,6 +67,8 @@ All in `visualization/world_bev/`. Run from the project folder:
 ## Vehicle boxes
 
 - Each vehicle at the frame (frame view) and each parked car (drive view) is its box from above, at true size: outline and a light fill (`CAR_FILL_OPACITY`) in its color, and a line from its position (the middle of the box) to the middle of the front edge.
+- The box is one polygon (fill and outline) in a group with the id `car_<view>_<key>`: view `drive` or `frame`, key `ego` or the track id (`car_key()`).
+  zorder 2, as the lines: the outline is on top of the tracks, as before.
 - The box zooms with the map; its lines keep their width on screen. Track dots stay dots.
 - Size: `VehicleTrack.length`, `width`, from the `l`, `w` columns. Ego: VW Passat B6, 4.765 × 1.82 m, written into the CSV by `data_prep/transform_vehicle_poses_to_world.py`.
   A track without a size gets `DEFAULT_CAR_LENGTH` × `DEFAULT_CAR_WIDTH` (4.0 × 1.6 m).
@@ -71,7 +81,10 @@ All in `visualization/world_bev/`. Run from the project folder:
   `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
   `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the selector shows it.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
-- `drive.html`: title, mode switch, prediction method selector, legend per mode, the map SVG inlined and zoomable, the parked panels below.
+- `drive.html`: title, mode switch, prediction method selector, legend per mode, the map SVG inlined and zoomable, the info panel.
+- Info panel: `car_panels()` → `CarPanels`: the info of all parked cars of the drive, and of the ego car and the moving cars at the frame
+  (`car_info.ParkedCarInfo`, `car_info.MovingCarInfo`), and the SVGs of the jitter panels and error charts by car key.
+  `chart_legend_entries()`: "error" and "1σ toward the true position", gray. `legend_chart_predictor()`: the predictor's line in the chart, before its name.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
 - `main`: loops over all drives, picks the frame, renders the pages, copies `style.css` and `map_zoom.js`.
   `--predictors` (default `kalman kalman_speed`): the predictions to show, one selector entry each.
@@ -91,7 +104,7 @@ site/world_bev/thumbnails/drive_<number>.png
 
 - File names without the date: all drives are from 2011_09_26. `main` stops if two drives get the same name.
 
-- About 37 drive pages, about 0.5 MB each. Cloudflare Pages allows 25 MiB per file.
+- 37 drive pages, 0.65 MB on average, the largest 2.3 MB (drive 0023, 156 parked cars; 170 kB gzipped). Cloudflare Pages allows 25 MiB per file.
 - Zoom: mouse wheel zooms, dragging pans, on the inlined SVG.
   Lines and dots keep their size on screen, 1 SVG unit is 1 px: CSS `vector-effect: non-scaling-stroke` for lines,
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
@@ -100,8 +113,8 @@ site/world_bev/thumbnails/drive_<number>.png
   The distance is `median_dot_step(tracks)` × px per metre: the median step between two frames of the ego and moving tracks, without steps under 0.1 m (standing).
   `data-dot-step`, `data-dot-size` on `#map`. Median steps of the drives: 0.20 m (0052) to 1.86 m (0027).
   Example drive 0023 (0.94 m): start view 10.6 px/m, dots 5 px; whole drive 1.5 px/m, dots 3 px.
-  Track labels: matplotlib writes each as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
-  around the track end; the end is (x, y) minus `TRACK_LABEL_OFFSET` (`data-label-offset` on `#map`).
+  The ego label: matplotlib writes it as glyphs in a group with `translate(x y) scale(s -s)`. On every zoom JS shrinks the group by 1 / real zoom
+  around the track end; the end is (x, y) minus `EGO_LABEL_OFFSET` (`data-label-offset` on `#map`).
 - Map modes: `data-mode="drive"` or `"frame"` on `.map-page`. CSS hides the other mode's title, legend (`.drive-only`, `.frame-only`) and SVG group (`#axes_drive`, `#axes_frame`).
   The switch "Whole drive | Frame 67" is in the title line, right after the drive name; JS sets `data-mode` and `aria-pressed`. Both groups show the same area, so the view stays where it is.
   Page load: frame mode. Drives without samples: drive mode only, no switch.
@@ -124,7 +137,27 @@ site/world_bev/thumbnails/drive_<number>.png
 - Drive page height: the top (heading, legend, map with axes, hint) fills the window, the map takes the height left, at least 300 px.
   The heading line has the mode switch after the drive name and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
-  The parked panels are below, one scroll down; a link under the map ("Parked cars: 6 of 7 under 0.2 m RMS ↓") leads there.
+  Under the map the hint and "Parked cars: 6 of 7 under 0.2 m RMS", plain text.
+- Info panel: right of the map, in the column of "x East (m)", as high as the map; it scrolls if the info is taller.
+  Under 700 px it lies over the bottom of the window (at most half its height), only while a car is shown.
+  - A click on a car's box shows the block `car_info_<key>` and draws the box's outline 3 px wide (class `selected`).
+    Parked cars in both modes; the ego car and the moving cars only in frame mode, where they are boxes.
+  - Press and release less than 4 px apart (`CLICK_MOVE_PIXELS`) is a click, else a drag of the map.
+    Pointer events, not `click`: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
+    A double click on a car shows its info and zooms in, as before.
+  - Track lines, μ, 1σ and labels have `pointer-events: none`: a click on them reaches the box below.
+  - Closes with ×, Escape, a click on the empty map, and the mode switch (the boxes of the other mode have other ids).
+  - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
+  - Parked car: size, frames, RMS and largest distance from the mean, the jitter panel (1 m × 1 m, the 0.2 m circle).
+  - Ego and moving car: size, frames; at the frame speed, acceleration, yaw rate, distance to the ego car;
+    over the track distance driven, mean and max speed. The positions are raw, so these are differences between the positions
+    5 frames before and after (`MOTION_HALF_WINDOW_FRAMES`), about 1 s apart.
+    The sample with t at the frame ("At frame N:"): window, displacement, yaw change.
+    Per predictor: ADE, FDE, NLL, 1σ coverage, 1σ forward and sideways at the last step;
+    for `kalman_speed` the speed group at t and the filter's speed, which picks it.
+    The block of the selected predictor has a dark left border (one rule per predictor in the page head, as for the groups).
+    The error chart. Without a sample: "No sample at this frame".
+  - Parked cars have no predictions in the panel, even with a sample.
 - Names: "drive 0011". Index cards: track count and frame, no split.
   Drive page title: drive mode "Drive 0023 [switch]"; frame mode name, switch, vehicle count and selector in one line, "Drive 0023 [Whole drive | Frame 67] with 6 vehicles visible. [Prediction method / selector]";
   the frame number only on the switch;
@@ -171,3 +204,13 @@ site/world_bev/thumbnails/drive_<number>.png
 3. The switch became a selector "Prediction method", the label above it. Names say what differs, the process variance:
    "fixed variance" could be read as a fixed 1σ, but 1σ grows with the step in both. No prediction count in the title,
    no "Frame 67" in the text: the switch shows it.
+4. The parked panels below the map are gone. A click on a car's box shows its info in a panel right of the map instead:
+   parked cars their jitter panel, the ego and moving cars their motion, sample and scores per predictor.
+   Single click, not double click (it zooms in) or right click (it hides the browser menu, and touch screens have none).
+   A panel beside the map, not a pop-up over it: it does not hide the car and its prediction.
+5. Error chart: `kalman` and `kalman_speed` have the same μ, so the same error. Each predictor also has its 1σ radius toward
+   the true position, dashed, so the difference shows. The first predictor's error line is wider, so it shows under the second.
+6. No track ids, neither on the map nor in the info panel; the parked strip in `plots/` has no ids in its titles either.
+   Only the ego track keeps its label "ego". The terminal table of `plot_world_bev.py` keeps the ids.
+   Info panel titles start with "Parked" or "Moving". The parked limit (`PARKED_SPREAD`, 1 m) stays:
+   tracks just above it, as track 16 of drive 0011 (1.38 m), are moving cars with a track.

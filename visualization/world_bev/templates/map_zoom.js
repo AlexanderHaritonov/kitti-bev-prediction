@@ -3,11 +3,12 @@
 // Lines: style.css. Dots: on every zoom, each dot shape shrinks by the real zoom (screen px per SVG unit),
 // and zoomed out also by dotPixels(), so that the dots do not merge into a thick band.
 // matplotlib draws all dots of a line from one shape in <defs>; a CSS transform on it does not reach the dots in Chrome.
-// Track labels: each label shrinks by the real zoom around the track end.
+// The ego label (the only label on the map): it shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
 // Mode switch: the map SVG has one group per mode, both show the same area; style.css hides the other one.
 // Prediction method selector: one group per predictor, the same area too; the rules in the page head hide the others.
+// Info panel: a click on a car's box shows the car's info next to the map.
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
@@ -15,6 +16,7 @@ var START_VIEW_METRES = 60;  // at the start the shorter side of the map shows t
 var SCENE_MARGIN_METRES = 10;
 var SMALLEST_DOT_PIXELS = 3;  // zoomed out: a bit more than the 2 px track line
 var DOT_PART_OF_STEP = 0.5;  // dot diameter: this part of the distance between two dots on screen
+var CLICK_MOVE_PIXELS = 4;  // a pointer that moved more between press and release dragged the map
 
 var mapElement = document.getElementById("map");
 var map = mapElement.querySelector("svg");
@@ -260,6 +262,7 @@ var mapPage = document.querySelector(".map-page");
 var modeButtons = document.querySelectorAll(".mode-switch button");
 
 function showMode(mode) {
+    closeCarInfo();  // the boxes of the other mode have other ids
     mapPage.dataset.mode = mode;
     for (var i = 0; i < modeButtons.length; i++) {
         var pressed = modeButtons[i].dataset.mode === mode;
@@ -282,3 +285,71 @@ if (predictorSelect !== null) {
         mapPage.dataset.predictor = predictorSelect.value;
     });
 }
+
+// Info panel. Each car box is a group with the id car_drive_<key> or car_frame_<key>, key "ego" or the track id.
+// Its info is the hidden block car_info_<key>. Press and release on the same spot is a click, else a drag.
+// Pointer events, not click: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
+var carPanel = document.querySelector(".car-panel");
+var carInfoBlocks = carPanel.querySelectorAll(".car-info");
+var closeButtons = carPanel.querySelectorAll(".car-close");
+var selectedBox = null;
+var pressX = 0;
+var pressY = 0;
+
+function closeCarInfo() {
+    for (var i = 0; i < carInfoBlocks.length; i++) {
+        carInfoBlocks[i].hidden = true;
+    }
+    carPanel.classList.remove("open");
+    if (selectedBox !== null) {
+        selectedBox.classList.remove("selected");
+        selectedBox = null;
+    }
+}
+
+function showCarInfo(box) {
+    closeCarInfo();
+    var key = box.id.split("_")[2];
+    var block = document.getElementById("car_info_" + key);
+    if (block === null) {
+        return;
+    }
+    block.hidden = false;
+    carPanel.classList.add("open");
+    carPanel.scrollTop = 0;
+    box.classList.add("selected");
+    selectedBox = box;
+}
+
+map.addEventListener("pointerdown", function (event) {
+    pressX = event.clientX;
+    pressY = event.clientY;
+});
+
+map.addEventListener("pointerup", function (event) {
+    if (event.button !== 0) {
+        return;
+    }
+    if (Math.hypot(event.clientX - pressX, event.clientY - pressY) > CLICK_MOVE_PIXELS) {
+        return;
+    }
+    if (event.target.closest("#svg-pan-zoom-controls") !== null) {
+        return;
+    }
+    var box = event.target.closest('g[id^="car_"]');
+    if (box === null) {
+        closeCarInfo();  // a click on the empty map
+    } else {
+        showCarInfo(box);
+    }
+});
+
+for (var c = 0; c < closeButtons.length; c++) {
+    closeButtons[c].addEventListener("click", closeCarInfo);
+}
+
+document.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+        closeCarInfo();
+    }
+});

@@ -1,9 +1,11 @@
 """Static website of the world BEV maps: an index page with one thumbnail per drive, and one page per drive.
 
-A drive page shows the map, zoomable (svg-pan-zoom), and the parked cars below. A switch on the page shows the map
+A drive page shows the map, zoomable (svg-pan-zoom). A switch on the page shows the map
 in one of two modes: the whole drive, or one frame with the predictions made at that frame.
 In frame mode a selector "Prediction method" shows the predictions of one predictor (--predictors).
 The frame: the most turning samples, then the most samples, then the earliest.
+A click on a car's box shows its info next to the map: for a parked car its jitter around the mean, for the ego car
+and the moving cars at the frame their motion and the scores of each predictor (car_info.py).
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
 
@@ -20,8 +22,9 @@ from dataclasses import dataclass
 import jinja2
 import numpy as np
 
+import visualization.world_bev.car_info as car_info
 import visualization.world_bev.plot_world_bev as world_bev
-from data_model.data_classes import Samples
+from data_model.data_classes import Predictions, Samples, VehicleTrack
 from data_model.poses_io import read_vehicle_tracks
 from data_model.predictions_io import load_predictions
 from data_model.samples_io import read_samples
@@ -184,6 +187,36 @@ def frame_legend_entries(with_sigma: bool) -> list[LegendEntry]:
     return entries
 
 
+# Legend of the error chart in the info panel
+
+def legend_chart_predictor(predictor_index: int, label: str) -> LegendEntry:
+    """The predictor's error line in the chart: its color and width."""
+    return LegendEntry(label=label,
+                       lines=[swatch_line(world_bev.chart_color(predictor_index),
+                                          world_bev.chart_error_line_width(predictor_index), 2, SWATCH_WIDTH - 2)],
+                       dots=[],
+                       ellipses=[])
+
+
+def chart_legend_entries(with_sigma: bool) -> list[LegendEntry]:
+    """Error and 1σ radius, gray: each predictor has its own color."""
+    entries = [LegendEntry(label="error",
+                           lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.CHART_ERROR_LINE_WIDTH,
+                                              2, SWATCH_WIDTH - 2)],
+                           dots=[],
+                           ellipses=[],
+                           tooltip="distance from μ to the true position, in the predictor's color")]
+    if with_sigma:
+        entries.append(LegendEntry(label="1σ toward the true position",
+                                   lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.CHART_SIGMA_LINE_WIDTH,
+                                                      2, SWATCH_WIDTH - 2, world_bev.CHART_SIGMA_DASH)],
+                                   dots=[],
+                                   ellipses=[],
+                                   tooltip="radius of the 1σ ellipse in the direction of the true position, "
+                                           "in the predictor's color"))
+    return entries
+
+
 # Pages
 
 @dataclass
@@ -213,6 +246,52 @@ def inline_svg(svg: str) -> str:
     root_end = svg.index(">", start)
     root_tag = re.sub(r'\s(width|height)="[^"]*"', "", svg[start:root_end])
     return root_tag + svg[root_end:]
+
+
+@dataclass
+class CarPanels:
+    """Data of the info panel of a drive page."""
+    parked: list[car_info.ParkedCarInfo]  # all parked cars of the drive
+    moving: list[car_info.MovingCarInfo]  # the ego car and the moving cars at the frame
+    parked_panel_svgs: dict[str, str]  # car key -> SVG of its jitter panel
+    error_chart_svgs: dict[str, str]  # car key -> SVG of its error chart, only cars with a sample
+
+
+def car_panels(tracks: list[VehicleTrack], drive: str, frame: int | None, samples: Samples,
+               predictions_by_predictor: dict[str, Predictions]) -> CarPanels:
+    """Info of every car the page can show. frame None: no samples, only the parked cars."""
+    colors = world_bev.track_colors(tracks)
+    parked = []
+    parked_panel_svgs = {}
+    for track in world_bev.parked_tracks(tracks):
+        info = car_info.parked_car_info(track, colors[track.track_id])
+        parked.append(info)
+        parked_panel_svgs[info.key] = inline_svg(world_bev.parked_panel_svg(track))
+
+    moving = []
+    error_chart_svgs = {}
+    if frame is not None:
+        seconds_ahead = (np.arange(samples.future.shape[1]) + 1) * samples.seconds_per_step
+        cars = world_bev.cars_at_frame(tracks, frame)
+        ego = None
+        for car in cars:
+            if car.track.object_type == "Ego":
+                ego = car
+        for car in cars:
+            if world_bev.is_parked(car.track):
+                continue
+            info = car_info.moving_car_info(car, ego, colors[car.track.track_id], drive, frame, samples,
+                                            predictions_by_predictor)
+            moving.append(info)
+            if len(info.scores) > 0:
+                errors = []
+                sigma_radii = []
+                for scores in info.scores:
+                    errors.append(scores.errors)
+                    sigma_radii.append(scores.sigma_radii)
+                error_chart_svgs[info.key] = inline_svg(world_bev.error_chart_svg(seconds_ahead, errors, sigma_radii))
+    return CarPanels(parked=parked, moving=moving, parked_panel_svgs=parked_panel_svgs,
+                     error_chart_svgs=error_chart_svgs)
 
 
 def template_environment() -> jinja2.Environment:
@@ -275,6 +354,10 @@ def main():
             predictions_by_split[split][predictor] = load_predictions(predictor, split,
                                                                       samples.past.shape[0], samples.future.shape[1])
 
+    chart_predictor_entries = {}  # predictor -> its line in the error chart, before its name in the info panel
+    for predictor_index, predictor in enumerate(args.predictors):
+        chart_predictor_entries[predictor] = legend_chart_predictor(predictor_index, PREDICTOR_NAMES[predictor])
+
     environment = template_environment()
     drive_template = environment.get_template("drive.html")
     index_template = environment.get_template("index.html")
@@ -318,10 +401,7 @@ def main():
 
         map_svg = world_bev.site_map_svg(tracks, frame, predictions_world_by_predictor)
         dot_step = world_bev.median_dot_step(tracks)
-        parked = world_bev.parked_tracks(tracks)
-        panels_svg = None
-        if len(parked) > 0:
-            panels_svg = inline_svg(world_bev.parked_panels_svg(parked))
+        panels = car_panels(tracks, drive, frame, samples, predictions_of_split)
 
         page = drive_template.render(root="../",
                                      label=drive_label(drive),
@@ -337,10 +417,12 @@ def main():
                                      map_svg=inline_svg(map_svg.svg),
                                      map_area=map_svg,
                                      ego_xy=ego_xy,
-                                     label_offset=world_bev.TRACK_LABEL_OFFSET,
+                                     label_offset=world_bev.EGO_LABEL_OFFSET,
                                      dot_step=round(dot_step, 3),
                                      dot_size=world_bev.TRACK_DOT_SIZE,
-                                     panels_svg=panels_svg,
+                                     car_panels=panels,
+                                     chart_legend_entries=chart_legend_entries(with_sigma),
+                                     chart_predictor_entries=chart_predictor_entries,
                                      dot_rms=world_bev.DOT_RMS,
                                      svg_pan_zoom_url=SVG_PAN_ZOOM_URL)
         with open(os.path.join(args.out_dir, "drives", f"{file_name}.html"), "w") as f:

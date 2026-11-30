@@ -1,0 +1,88 @@
+{# Info panel of a drive page, next to the map. One hidden block per car, id car_info_<key>. #}
+{# map_zoom.js shows the block of the car whose box is clicked on the map. Data: CarPanels in world_bev_site.py. #}
+{# &nbsp; between a number and its unit; span.nowrap: a group that goes to the next line as a whole. #}
+{% from "legend.html" import swatch, legend %}
+
+{% macro car_head(car, title) %}
+<div class="car-head">
+<svg class="swatch" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><rect x="1" y="1" width="12" height="12"
+     fill="{{ car.color }}" fill-opacity="0.25" stroke="{{ car.color }}"/></svg>
+<h2>{{ title }}</h2>
+<button type="button" class="car-close" aria-label="Close">×</button>
+</div>
+{% endmacro %}
+
+{% macro car_size(car) -%}
+{% if car.length is none %}No size in the data{% else %}<span class="nowrap">{{ "%.2f" | format(car.length) }}&nbsp;×&nbsp;{{ "%.2f" | format(car.width) }}&nbsp;m</span>{% endif %}
+{%- endmacro %}
+
+{# degrees, + = left. unit: "°" or "°/s" #}
+{% macro left_or_right(degrees, unit) -%}
+{% if degrees | abs < 0.5 %}0{{ unit }}{% else %}{{ "%.0f" | format(degrees | abs) }}{{ unit }}&nbsp;{{ "left" if degrees > 0 else "right" }}{% endif %}
+{%- endmacro %}
+
+<aside class="car-panel">
+<p class="car-panel-empty hint">Click a car's box for its details.</p>
+
+{% for car in car_panels.parked %}
+<section class="car-info" id="car_info_{{ car.key }}" hidden>
+{{ car_head(car, "Parked " ~ (car.object_type | lower)) }}
+<p>{{ car_size(car) }}. <span class="nowrap">{{ car.frame_count }}&nbsp;frames, {{ "%.1f" | format(car.duration) }}&nbsp;s.</span></p>
+<p>Jitter around the mean position:
+<span class="nowrap">RMS {{ "%.2f" | format(car.rms) }}&nbsp;m, max {{ "%.2f" | format(car.largest) }}&nbsp;m.</span></p>
+<div class="figure jitter-panel">{{ car_panels.parked_panel_svgs[car.key] | safe }}</div>
+<p class="hint">Dots: position per frame minus the mean, x East and y North in&nbsp;m. Dashed circle: {{ dot_rms }}&nbsp;m.</p>
+</section>
+{% endfor %}
+
+{% for car in car_panels.moving %}
+<section class="car-info" id="car_info_{{ car.key }}" hidden>
+{% if car.object_type == "Ego" %}
+{{ car_head(car, "Ego car") }}
+{% else %}
+{{ car_head(car, "Moving " ~ (car.object_type | lower)) }}
+{% endif %}
+<p>{{ car_size(car) }}. <span class="nowrap">Frames {{ car.first_frame }}–{{ car.last_frame }},</span>
+<span class="nowrap">{{ "%.1f" | format(car.duration) }}&nbsp;s.</span></p>
+<h3>At frame {{ frame }}</h3>
+<p><span class="nowrap">{{ "%.1f" | format(car.motion.speed) }}&nbsp;m/s,</span>
+<span class="nowrap">{{ "%+.1f" | format(car.motion.acceleration) }}&nbsp;m/s²,</span>
+<span class="nowrap">yaw rate {{ left_or_right(car.motion.yaw_rate, "°/s") }}</span>
+{%- if car.distance_to_ego is not none %}, <span class="nowrap">{{ "%.1f" | format(car.distance_to_ego) }}&nbsp;m from the ego car</span>{% endif %}.</p>
+<h3>Whole track</h3>
+<p><span class="nowrap">{{ "%.0f" | format(car.motion.distance_driven) }}&nbsp;m driven,</span>
+<span class="nowrap">mean {{ "%.1f" | format(car.motion.mean_speed) }}&nbsp;m/s,</span>
+<span class="nowrap">max {{ "%.1f" | format(car.motion.max_speed) }}&nbsp;m/s.</span></p>
+<h3>At frame {{ frame }}:</h3>
+{% if car.sample is none %}
+<p>No sample at this frame: the track has too few frames around it, or it was cut at a label error.</p>
+{% else %}
+<p><span class="nowrap">From t&nbsp;−&nbsp;{{ "%.2f" | format(car.sample.past_seconds) }}&nbsp;s to t&nbsp;+&nbsp;{{ "%.2f" | format(car.sample.future_seconds) }}&nbsp;s:</span>
+<span class="nowrap">moved {{ "%.1f" | format(car.sample.displacement) }}&nbsp;m,</span>
+<span class="nowrap">turned {{ left_or_right(car.sample.yaw_change, "°") }}.</span></p>
+<h3>Predictions</h3>
+{% for scores in car.scores %}
+<div class="predictor-scores scores-{{ scores.predictor }}">
+<p class="predictor-name">{{ swatch(chart_predictor_entries[scores.predictor], swatch_width, swatch_height) }}
+<span>{{ chart_predictor_entries[scores.predictor].label }}</span></p>
+<p><span class="nowrap">ADE {{ "%.2f" | format(scores.ade) }}&nbsp;m</span> · <span class="nowrap">FDE {{ "%.2f" | format(scores.fde) }}&nbsp;m</span>
+{%- if scores.nll is not none %} · <span class="nowrap">NLL {{ "%.2f" | format(scores.nll) }}</span> ·
+<span class="nowrap">1σ coverage {{ "%.0f" | format(100 * scores.coverage) }}&nbsp;%</span>{% endif %}</p>
+{% if scores.last_sigma_forward is not none %}
+<p><span class="nowrap">1σ at t&nbsp;+&nbsp;{{ "%.2f" | format(car.sample.future_seconds) }}&nbsp;s:</span>
+<span class="nowrap">{{ "%.2f" | format(scores.last_sigma_forward) }}&nbsp;m forward,</span>
+<span class="nowrap">{{ "%.2f" | format(scores.last_sigma_sideways) }}&nbsp;m sideways</span></p>
+{% endif %}
+{% if scores.speed_group is not none %}
+<p>Speed group at t: <span class="nowrap">{{ scores.speed_group }} ({{ "%.1f" | format(scores.filter_speed) }}&nbsp;m/s, Kalman filter)</span></p>
+{% endif %}
+</div>
+{% endfor %}
+<h3>Error per step</h3>
+{{ legend(chart_legend_entries, swatch_width, swatch_height) }}
+<div class="figure error-chart">{{ car_panels.error_chart_svgs[car.key] | safe }}</div>
+<p class="hint">Error below the dashed line: inside&nbsp;1σ.</p>
+{% endif %}
+</section>
+{% endfor %}
+</aside>

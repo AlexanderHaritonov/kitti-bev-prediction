@@ -15,10 +15,14 @@ a { color: #2a78d6; }
 .legend li { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .swatch { flex: none; }
 
-/* Map and parked panels of a drive page */
+/* Map and charts of a drive page */
 .figure { background: #ebe9e3; border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 6px; overflow: hidden; }
 #map svg { display: block; width: 100%; height: 100%; }
 #map svg path { vector-effect: non-scaling-stroke; }  /* lines keep their width on screen while zooming */
+/* only car boxes take clicks: lines and labels on top of a box let the click through */
+#map svg g[id^="line2d"], #map svg g[id^="text_"] { pointer-events: none; }
+#map svg g[id^="car_"] { cursor: pointer; }
+#map svg g.selected path { stroke-width: 3px !important; }  /* the box whose info is shown; matplotlib sets the width inline */
 
 /* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
@@ -69,8 +73,30 @@ a { color: #2a78d6; }
 .axis text { fill: #898781; font-size: 11px; }
 .tick-line { stroke: #c3c2b7; stroke-width: 1; }
 .grid-line { stroke: #d5d3cc; stroke-width: 1; }
-#parked svg { display: block; width: 100%; height: auto; }
 .hint { font-size: 13px; color: #898781; }
+
+/* Info panel: right of the map, in the column of "x East (m)"; scrolls if it is taller than the map */
+.car-panel { grid-row: 1; grid-column: 4; min-height: 0; overflow-y: auto; padding: 0 4px 0 16px; font-size: 13px; }
+.car-panel.open .car-panel-empty { display: none; }
+.car-panel p { margin: 4px 0; }
+.nowrap { white-space: nowrap; }  /* a group of words that goes to the next line as a whole */
+.car-panel h3 { font-size: 13px; margin: 12px 0 2px; }
+.car-head { display: flex; align-items: center; gap: 8px; }
+.car-head h2 { flex: 1; font-size: 16px; margin: 0; }
+.car-close { font: inherit; font-size: 18px; line-height: 1; padding: 2px 8px; cursor: pointer;
+             border: 1px solid #c3c2b7; border-radius: 4px; background: #fcfcfb; color: #52514e; }
+.car-panel .legend { margin: 4px 0; font-size: 12px; }
+/* the selected predictor's scores: border and background from the rules in the page head */
+.predictor-scores { border-left: 3px solid transparent; padding: 2px 0 2px 8px; margin: 4px 0; }
+.predictor-name { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.jitter-panel { width: 200px; }
+.jitter-panel svg, .error-chart svg { display: block; width: 100%; height: auto; }
+/* Narrow screens: no column right of the map, the panel lies over the bottom of the window while a car is shown */
+@media (max-width: 700px) {
+  .car-panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 50vh; z-index: 10; padding: 8px 16px;
+               background: #f9f9f7; border-top: 1px solid #c3c2b7; box-shadow: 0 -2px 8px rgba(11, 11, 11, 0.15); }
+  .car-panel:not(.open) { display: none; }
+}
 .below-map { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 4px 0;
              font-size: 13px; }
 

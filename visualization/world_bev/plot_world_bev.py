@@ -5,8 +5,11 @@ Frame view: only the cars at one frame, as their boxes, the tracks of the ego an
 made at that frame.
 Parked cars should be dots. A labeled track is parked if all its positions stay within PARKED_SPREAD of their mean.
 The parked panels show each parked car's positions around their mean, at true scale, with a DOT_RMS circle.
-Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Track labels, car boxes and predictions
-in their track's color.
+Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Car boxes and predictions
+in their track's color. No track ids on the map: only the ego track has a label, "ego".
+Parked cars are only boxes: no track, no prediction, no true future.
+Each car box is one SVG group with the id car_<view>_<key>, so the site can find a click on it.
+The error chart shows the error of each predictor per output step, for the info panel of the site.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
 
@@ -23,7 +26,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
+from matplotlib.patches import Polygon
 
 from data_model.car_frame import car_frame_to_world
 from data_model.data_classes import Predictions, Samples, VehicleTrack
@@ -46,6 +51,9 @@ ELLIPSE_POINT_COUNT = 37
 
 FIGURE_WIDTH = 8.0  # inches
 PANEL_ROW_HEIGHT = 1.5  # inches
+PANEL_SIZE = 1.6  # inches, one parked panel on its own
+CHART_WIDTH = 3.6  # inches, error chart
+CHART_HEIGHT = 2.2  # inches
 THUMBNAIL_WIDTH = 4.0  # inches
 THUMBNAIL_HEIGHT = 3.0  # inches
 THUMBNAIL_DPI = 100
@@ -65,8 +73,8 @@ AXIS_COLOR = "#c3c2b7"
 # Marks, in points. On the site 1 point is 1 screen pixel at every zoom. The HTML legend uses the same values.
 TRACK_LINE_WIDTH = 2.0
 TRACK_DOT_SIZE = 6.0  # diameter
-TRACK_LABEL_SIZE = 11
-TRACK_LABEL_OFFSET = 3.0  # up and right of the track end
+EGO_LABEL_SIZE = 11  # "ego" at the end of the ego track; other tracks have no label
+EGO_LABEL_OFFSET = 3.0  # up and right of the track end
 CAR_LINE_WIDTH = 1.0  # box outline and the line to the nose
 CAR_FILL_OPACITY = 0.25
 MU_LINE_WIDTH = 3.0  # wider than the track, so it shows on its own track
@@ -78,6 +86,13 @@ PANEL_DOT_SIZE = 1.5  # diameter
 DOT_CIRCLE_LINE_WIDTH = 0.6
 THUMBNAIL_TRACK_LINE_WIDTH = 0.6  # thin: the whole drive in a small picture
 THUMBNAIL_TRACK_DOT_SIZE = 1.2  # diameter
+
+# Error chart: one color per predictor, in the order of the predictors
+CHART_COLORS = ["#52514e", "#2a78d6", "#eb6834", "#1baf7a"]
+CHART_FIRST_ERROR_LINE_WIDTH = 3.0  # wider: a later predictor with the same mu draws its line on top
+CHART_ERROR_LINE_WIDTH = 1.5
+CHART_SIGMA_LINE_WIDTH = 1.2
+CHART_SIGMA_DASH = (3.0, 2.0)  # dash, gap
 
 
 # Geometry: numpy only, no plotting
@@ -288,37 +303,68 @@ def track_colors(tracks: list[VehicleTrack]) -> dict[int, str]:
     return colors
 
 
-def draw_track_label(axes: Axes, track: VehicleTrack, xy: np.ndarray, color: str):
-    """The track id, "ego" for the ego car, up and right of xy."""
+def car_key(track: VehicleTrack) -> str:
+    """"ego" for the ego car, else the track id. Part of the HTML ids of the car's box and info."""
     if track.object_type == "Ego":
-        label = "ego"
-    else:
-        label = str(track.track_id)
-    axes.annotate(label, xy=(xy[0], xy[1]), xytext=(TRACK_LABEL_OFFSET, TRACK_LABEL_OFFSET),
-                  textcoords="offset points", fontsize=TRACK_LABEL_SIZE, color=color)
+        return "ego"
+    return str(track.track_id)
+
+
+def chart_color(predictor_index: int) -> str:
+    """Color of a predictor in the error chart."""
+    return CHART_COLORS[predictor_index % len(CHART_COLORS)]
+
+
+def chart_error_line_width(predictor_index: int) -> float:
+    if predictor_index == 0:
+        return CHART_FIRST_ERROR_LINE_WIDTH
+    return CHART_ERROR_LINE_WIDTH
+
+
+def draw_ego_label(axes: Axes, xy: np.ndarray):
+    """"ego", up and right of xy."""
+    axes.annotate("ego", xy=(xy[0], xy[1]), xytext=(EGO_LABEL_OFFSET, EGO_LABEL_OFFSET),
+                  textcoords="offset points", fontsize=EGO_LABEL_SIZE, color=EGO_COLOR)
 
 
 def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
-                line_width: float, dot_size: float, with_labels: bool):
-    """All tracks from start to end: a dot per frame on a line. Labels: the track id at the last position."""
+                line_width: float, dot_size: float, with_ego_label: bool):
+    """All tracks from start to end: a dot per frame on a line. Ego label: "ego" at its last position."""
     for track in tracks:
         color = colors[track.track_id]
         xy = track.positions[:, :2]
         axes.plot(xy[:, 0], xy[:, 1], color=color, linewidth=line_width,
                   marker="o", markersize=dot_size, markeredgewidth=0)
-        if with_labels:
-            draw_track_label(axes, track, xy[-1], color)
+        if with_ego_label and track.object_type == "Ego":
+            draw_ego_label(axes, xy[-1])
 
 
-def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str]):
-    """Each car: its box from above, lightly filled, and a line from its position to the nose."""
+def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str], view: str):
+    """Each car: its box from above, lightly filled, and a line from its position to the nose.
+    The box is one SVG group with the id car_<view>_<key>; view is "drive" or "frame"."""
     for car in cars:
         color = colors[car.track.track_id]
         corners = box_corners(car)
         nose = nose_segment(car)
-        axes.fill(corners[:, 0], corners[:, 1], color=color, alpha=CAR_FILL_OPACITY, linewidth=0)
-        axes.plot(corners[:, 0], corners[:, 1], color=color, linewidth=CAR_LINE_WIDTH)
+        # zorder 2 as the lines: drawn in call order, so the outline is on top of the tracks
+        box = Polygon(corners[:4], closed=True, facecolor=to_rgba(color, CAR_FILL_OPACITY), edgecolor=color,
+                      linewidth=CAR_LINE_WIDTH, zorder=2)
+        box.set_gid(f"car_{view}_{car_key(car.track)}")
+        axes.add_patch(box)
         axes.plot(nose[:, 0], nose[:, 1], color=color, linewidth=CAR_LINE_WIDTH)
+
+
+def predictions_of_moving_cars(predictions: list[PredictionInWorld],
+                               tracks: list[VehicleTrack]) -> list[PredictionInWorld]:
+    """The predictions without those of parked cars: the map shows parked cars only as boxes."""
+    parked_ids = []
+    for track in parked_tracks(tracks):
+        parked_ids.append(track.track_id)
+    result = []
+    for prediction in predictions:
+        if prediction.track_id not in parked_ids:
+            result.append(prediction)
+    return result
 
 
 def draw_true_futures(axes: Axes, predictions: list[PredictionInWorld]):
@@ -350,28 +396,25 @@ def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, st
             parked_cars.append(parked_pose(track))
         else:
             moving_tracks.append(track)
-    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
-    draw_car_boxes(axes, parked_cars, colors)
-    for car in parked_cars:
-        draw_track_label(axes, car.track, car.xy, colors[car.track.track_id])
+    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_ego_label=True)
+    draw_car_boxes(axes, parked_cars, colors, "drive")
 
 
 def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
     """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars.
-    Parked cars without dots, their label at the box. No predictions."""
+    Parked cars only as boxes. No predictions."""
     cars = cars_at_frame(tracks, frame)
     moving_tracks = []  # and the ego track
     for car in cars:
-        if is_parked(car.track):
-            draw_track_label(axes, car.track, car.xy, colors[car.track.track_id])
-        else:
+        if not is_parked(car.track):
             moving_tracks.append(car.track)
-    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_labels=True)
-    draw_car_boxes(axes, cars, colors)
+    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_ego_label=True)
+    draw_car_boxes(axes, cars, colors, "frame")
 
 
-def draw_parked_panel(axes: Axes, track: VehicleTrack):
-    """Positions of one parked track around their mean, 1 m x 1 m, true scale, with a DOT_RMS circle."""
+def draw_parked_panel(axes: Axes, track: VehicleTrack, with_title: bool):
+    """Positions of one parked track around their mean, 1 m x 1 m, true scale, with a DOT_RMS circle.
+    Title: type, RMS and largest distance from the mean."""
     offsets = offsets_from_mean(track)
     rms, largest = track_spread(track)
     angles = np.linspace(0, 2 * math.pi, 73)
@@ -388,8 +431,9 @@ def draw_parked_panel(axes: Axes, track: VehicleTrack):
     for spine in axes.spines.values():
         spine.set_color(AXIS_COLOR)
         spine.set_linewidth(0.5)
-    axes.set_title(f"{track.track_id} {track.object_type}\nRMS {rms:.2f} m\nmax {largest:.2f} m",
-                   fontsize=6, color=TEXT_COLOR)
+    if with_title:
+        axes.set_title(f"{track.object_type}\nRMS {rms:.2f} m\nmax {largest:.2f} m",
+                       fontsize=6, color=TEXT_COLOR)
 
 
 def style_map_axes(axes: Axes):
@@ -462,11 +506,13 @@ def site_map_svg(tracks: list[VehicleTrack], frame: int | None,
         predictors = list(predictions_world_by_predictor.keys())
         if len(predictors) > 0:
             # all predictors have the same samples, so the true futures of the first one
-            draw_true_futures(frame_axes, predictions_world_by_predictor[predictors[0]])
+            draw_true_futures(frame_axes, predictions_of_moving_cars(predictions_world_by_predictor[predictors[0]],
+                                                                     tracks))
         all_axes.append(frame_axes)
         for predictor in predictors:
             predictions_axes = site_map_axes(figure, f"axes_predictions_{predictor}")
-            draw_predictions(predictions_axes, predictions_world_by_predictor[predictor], colors)
+            draw_predictions(predictions_axes,
+                             predictions_of_moving_cars(predictions_world_by_predictor[predictor], tracks), colors)
             all_axes.append(predictions_axes)
 
     # same area in all groups: each axes also takes the data boxes of the others
@@ -501,8 +547,9 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
         draw_drive_view(axes, tracks, colors)
     else:
         draw_frame_view(axes, tracks, frame, colors)
-        draw_true_futures(axes, predictions_world)
-        draw_predictions(axes, predictions_world, colors)
+        moving_predictions = predictions_of_moving_cars(predictions_world, tracks)
+        draw_true_futures(axes, moving_predictions)
+        draw_predictions(axes, moving_predictions, colors)
     return svg_text(figure)
 
 
@@ -516,9 +563,49 @@ def parked_panels_svg(parked: list[VehicleTrack]) -> str:
         axes = panel_axes[panel_index // PANELS_PER_ROW, panel_index % PANELS_PER_ROW]
         if panel_index < len(parked):
             axes.set_facecolor(SURFACE_COLOR)
-            draw_parked_panel(axes, parked[panel_index])
+            draw_parked_panel(axes, parked[panel_index], with_title=True)
         else:
             axes.axis("off")
+    return svg_text(figure)
+
+
+def parked_panel_svg(track: VehicleTrack) -> str:
+    """The panel of one parked track, without title, as SVG text."""
+    figure = Figure(figsize=(PANEL_SIZE, PANEL_SIZE), layout="constrained", facecolor=SURFACE_COLOR)
+    axes = figure.add_subplot()
+    axes.set_facecolor(SURFACE_COLOR)
+    draw_parked_panel(axes, track, with_title=False)
+    return svg_text(figure)
+
+
+def error_chart_svg(seconds_ahead: np.ndarray, errors: list[np.ndarray],
+                    sigma_radii: list[np.ndarray | None]) -> str:
+    """Error per output step of each predictor (solid), and its 1σ radius toward the true position (dashed).
+
+    seconds_ahead: (output_steps,). errors, sigma_radii: one (output_steps,) array per predictor, in metres.
+    sigma_radii of a predictor without sigma is None. One color per predictor, chart_color().
+    Returns SVG text.
+    """
+    figure = Figure(figsize=(CHART_WIDTH, CHART_HEIGHT), layout="constrained", facecolor=SURFACE_COLOR)
+    axes = figure.add_subplot()
+    axes.set_facecolor(SURFACE_COLOR)
+    for predictor_index in range(len(errors)):
+        color = chart_color(predictor_index)
+        axes.plot(seconds_ahead, errors[predictor_index], color=color,
+                  linewidth=chart_error_line_width(predictor_index))
+        if sigma_radii[predictor_index] is not None:
+            axes.plot(seconds_ahead, sigma_radii[predictor_index], color=color, linewidth=CHART_SIGMA_LINE_WIDTH,
+                      linestyle=(0, CHART_SIGMA_DASH))
+    axes.set_xlim(0, seconds_ahead[-1])
+    axes.set_ylim(bottom=0)
+    axes.set_xlabel("seconds after t", fontsize=8, color=TEXT_COLOR)
+    axes.set_ylabel("m", fontsize=8, color=TEXT_COLOR)
+    axes.tick_params(labelsize=7, colors=MUTED_COLOR)
+    axes.grid(color=GRID_COLOR, linewidth=0.5)
+    axes.set_axisbelow(True)
+    for spine in axes.spines.values():
+        spine.set_color(AXIS_COLOR)
+        spine.set_linewidth(0.5)
     return svg_text(figure)
 
 
@@ -529,7 +616,7 @@ def write_thumbnail_png(png_path: str, tracks: list[VehicleTrack]) -> tuple[int,
     axes.set_aspect("equal", adjustable="datalim")
     axes.axis("off")
     draw_tracks(axes, tracks, track_colors(tracks), THUMBNAIL_TRACK_LINE_WIDTH, THUMBNAIL_TRACK_DOT_SIZE,
-                with_labels=False)
+                with_ego_label=False)
     figure.savefig(png_path, dpi=THUMBNAIL_DPI)
     return round(THUMBNAIL_WIDTH * THUMBNAIL_DPI), round(THUMBNAIL_HEIGHT * THUMBNAIL_DPI)
 
