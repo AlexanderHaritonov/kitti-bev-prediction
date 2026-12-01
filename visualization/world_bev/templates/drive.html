@@ -4,9 +4,13 @@
 {% block head %}
 {# rules per frame and predictor: style.css cannot match data-frame and data-predictor to the group ids or classes #}
 {# hide the other frames' groups and texts and the other predictors' groups, mark the selected predictor's scores #}
+{# a predictor without σ: hide "1σ per step" in the legend #}
 <style>
 {% for predictor in predictors %}
 .map-page[data-predictor="{{ predictor }}"] .scores-{{ predictor }} { border-left-color: #52514e; background: #fcfcfb; }
+{% endfor %}
+{% for predictor in predictors_without_sigma %}
+.map-page[data-predictor="{{ predictor }}"] .sigma-entry { display: none; }
 {% endfor %}
 {% for entry in frame_entries %}
 .map-page:not([data-frame="{{ entry.frame }}"]) #axes_frame_{{ entry.frame }},

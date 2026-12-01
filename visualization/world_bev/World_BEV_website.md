@@ -1,7 +1,7 @@
 # World BEV website
 
 A static website on Cloudflare Pages: one thumbnail per drive. A click on a thumbnail opens a static page with a zoomable map in two modes:
-the whole drive, and one of up to 5 frames with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman` or `kalman_speed`.
+the whole drive, and one of up to 5 frames with predictions. In frame mode a selector "Prediction method" picks the predictor: `kalman`, `kalman_speed` or `constant_velocity`.
 A click on a car's box shows the car's info in a panel right of the map.
 The legend and all text are HTML, not part of the SVG.
 
@@ -80,6 +80,7 @@ All in `visualization/world_bev/`. Run from the project folder:
   at their size on the map (`LEGEND_SCALE` 1):
   `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
   `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the selector shows it.
+  1σ has the class `sigma-entry`; it is hidden while a predictor without σ (`predictors_without_sigma()`) is selected.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
 - `drive.html`: title, mode selector, prediction method selector, legend per mode, the map SVG inlined and zoomable, the info panel.
 - Info panel: `car_panels()` → `CarPanels`: the info of all parked cars of the drive, and of the ego car and the moving cars at each frame
@@ -95,7 +96,7 @@ All in `visualization/world_bev/`. Run from the project folder:
   `chart_legend_entries()`: "error" and "1σ toward the true position", gray. `legend_chart_predictor()`: the predictor's line in the chart, before its name.
 - `index.html`: a grid of thumbnails (`DriveCard`), each a link to its drive page.
 - `main`: loops over all drives, picks the frames, renders the pages, copies `style.css` and `map_zoom.js`.
-  `--predictors` (default `kalman kalman_speed`): the predictions to show, one selector entry each.
+  `--predictors` (default `kalman kalman_speed constant_velocity`): the predictions to show, one selector entry each.
   `PREDICTOR_NAMES`: the name of each predictor in the selector; `main` stops for a predictor without a name.
 
 ## Site
@@ -112,7 +113,7 @@ site/world_bev/thumbnails/drive_<number>.png
 
 - File names without the date: all drives are from 2011_09_26. `main` stops if two drives get the same name.
 
-- 37 drive pages, 1.0 MB on average, the largest 3.1 MB (drive 0057, 5 frames; 530 kB gzipped). Cloudflare Pages allows 25 MiB per file.
+- 37 drive pages, 1.0 MB on average, the largest 3.1 MB (drive 0057, 5 frames; 550 kB gzipped). Cloudflare Pages allows 25 MiB per file.
 - Zoom: mouse wheel zooms, dragging pans, on the inlined SVG.
   Lines and dots keep their size on screen, 1 SVG unit is 1 px: CSS `vector-effect: non-scaling-stroke` for lines,
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
@@ -133,8 +134,9 @@ site/world_bev/thumbnails/drive_<number>.png
   Page load: frame mode, the first frame. Drives without samples: drive mode only, no selector.
 - Prediction method selector: `data-predictor` on `.map-page`, a `<select>` after the vehicle count, the label "Prediction method:" above it, both in the h1 font at 16 px, only in frame mode.
   Label bold. Both selectors dark at 16 px, their lists of entries light.
-  Entries "Kalman, fixed process variance" and "Kalman, speed-dependent process variance" (`PREDICTOR_NAMES`).
+  Entries "Kalman, fixed process variance", "Kalman, speed-dependent process variance" and "Constant velocity" (`PREDICTOR_NAMES`).
   `drive.html` writes one CSS rule per frame and predictor into the page head: it hides `#axes_predictions_<frame>_<predictor>` unless `data-frame` is that frame and `data-predictor` that predictor.
+  It also writes one rule per predictor without σ: it hides `.sigma-entry` in the legend while `data-predictor` is that predictor.
   `style.css` cannot do this: it cannot match the attribute value to the group id. `style.css` hides all predictions groups in drive mode.
   The selector is the same for all frames.
   JS sets `data-predictor` on change, and on page load from the selected entry: after a reload Firefox keeps it. All groups show the same area, so the view stays where it is.
@@ -169,7 +171,7 @@ site/world_bev/thumbnails/drive_<number>.png
     over the track distance driven, mean and max speed. The positions are raw, so these are differences between the positions
     5 frames before and after (`MOTION_HALF_WINDOW_FRAMES`), about 1 s apart.
     The sample with t at the frame ("At frame N:"): window, displacement, yaw change.
-    Per predictor: ADE, FDE, NLL, 1σ coverage, 1σ forward and sideways at the last step;
+    Per predictor: ADE, FDE; with σ also NLL, 1σ coverage, 1σ forward and sideways at the last step;
     for `kalman_speed` the speed group at t and the filter's speed, which picks it.
     The block of the selected predictor has a dark left border (one rule per predictor in the page head, as for the groups).
     The error chart. Without a sample: "No sample at this frame".
@@ -239,3 +241,7 @@ site/world_bev/thumbnails/drive_<number>.png
    spread over the drive, at least 4 s apart. Greedy, not the best spread. N = 2 gives 104 frames, N = 3 only 71.
    Candidates within 4 s of the first frame are left out before choosing: else an end next to it was dropped with nothing in its place.
    A change to a frame moves the view to its ego car: frames 4 s apart can be 40 m and more apart.
+3. Constant velocity as a third prediction method, last in the selector, so the page still opens with `kalman`.
+   It has no σ: μ only on the map, ADE and FDE only in the info panel, and only the error line in the chart (orange).
+   Its μ differs from the Kalman μ, so its error line shows apart. "1σ per step" leaves the legend while it is selected.
+   The pages grow little, about 1 %: μ lines without ellipses.

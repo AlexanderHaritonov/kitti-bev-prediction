@@ -36,7 +36,7 @@ SITE_DIR = os.path.join(PROJECT_DIR, "site", "world_bev")
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
 STATIC_FILES = ["style.css", "map_zoom.js"]  # copied from TEMPLATES_DIR into the site as they are
 SVG_PAN_ZOOM_URL = "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"
-DEFAULT_PREDICTORS = ["kalman", "kalman_speed"]
+DEFAULT_PREDICTORS = ["kalman", "kalman_speed", "constant_velocity"]
 PREDICTOR_NAMES = {  # predictor -> name in the "Prediction method" selector
     "constant_position": "Constant position",
     "constant_velocity": "Constant velocity",
@@ -94,6 +94,7 @@ class LegendEntry:
     dots: list[SwatchDot]
     ellipses: list[SwatchEllipse]
     tooltip: str = ""  # longer text, shown on hover
+    css_class: str = ""  # class of the list item, for the rules in the page head
 
 
 def swatch_line(color: str, line_width: float, x_start: float, x_end: float,
@@ -167,7 +168,8 @@ def legend_sigma() -> LegendEntry:
                        dots=[],
                        ellipses=[swatch_ellipse(world_bev.MUTED_COLOR, world_bev.SIGMA_LINE_WIDTH,
                                                 world_bev.SIGMA_OPACITY)],
-                       tooltip="1σ ellipse, one per step, in the vehicle's color")
+                       tooltip="1σ ellipse, one per step, in the vehicle's color",
+                       css_class="sigma-entry")
 
 
 def legend_true_future() -> LegendEntry:
@@ -466,6 +468,15 @@ def has_sigma(predictions_by_predictor: dict[str, Predictions], predictors: list
     return False
 
 
+def predictors_without_sigma(predictions_by_predictor: dict[str, Predictions], predictors: list[str]) -> list[str]:
+    """The predictors without sigma: while one of them is selected, the legend hides "1σ per step"."""
+    result = []
+    for predictor in predictors:
+        if predictions_by_predictor[predictor].sigma is None:
+            result.append(predictor)
+    return result
+
+
 def page_frames(samples: Samples, drive: str) -> tuple[int | None, list[int]]:
     """The frame the page opens with, and all frames of the page in frame order. (None, []): no samples."""
     first_frame = frame_with_most_turning_samples(samples, drive)
@@ -524,6 +535,8 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                                  frame_entries=frame_entries,
                                  predictors=predictors,
                                  predictor_names=PREDICTOR_NAMES,
+                                 predictors_without_sigma=predictors_without_sigma(predictions_by_predictor,
+                                                                                   predictors),
                                  drive_legend_entries=drive_legend_entries(),
                                  frame_legend_entries=frame_legend_entries(with_sigma),
                                  swatch_width=SWATCH_WIDTH,
