@@ -82,6 +82,7 @@ def track_part(track: VehicleTrack, start: int, end: int) -> VehicleTrack:
                         object_type=track.object_type,
                         length=track.length,
                         width=track.width,
+                        height=track.height,
                         frames=track.frames[start:end],
                         times=track.times[start:end],
                         positions=track.positions[start:end],
