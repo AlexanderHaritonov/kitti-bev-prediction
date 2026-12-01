@@ -198,8 +198,10 @@ site/world_bev/thumbnails/drive_<number>.png
 1. Frame per drive: the frame with the most turning samples; if tied, the most samples, then the earliest. Drive 0011 gives frame 98.
    Drive 0048 has no samples: its page shows the map without predictions.
 2. Zoom code: svg-pan-zoom 3.6.1 from a CDN.
-3. `site/`: in `.gitignore`, uploaded with `wrangler pages deploy site`.
-   2026-11-26: the site moved into `site/world_bev/`, so other websites can follow. Deployed from `site/`, it is under `/world_bev/`.
+3. `site/`: in `.gitignore`.
+   2026-11-26: the site moved into `site/world_bev/`, so other websites can follow.
+   2026-12-01: uploaded in the Cloudflare dashboard, Pages project `kitti-bev-predictions`, by hand (no wrangler, no Git link).
+   The upload is the `site/world_bev` folder, so its files are at the top level: https://kitti-bev-predictions.pages.dev/. Steps in the README.
 4. Parked panels on the drive page: kept under the map, as the 0.2 m check.
 
 ## Decisions (2026-11-27)

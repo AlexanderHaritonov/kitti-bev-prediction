@@ -28,3 +28,5 @@ venv/bin/python -m visualization.world_bev.world_bev_site
 
 Output in `site/world_bev/`: open `site/world_bev/index.html`.
 It reads `samples/` and `predictions/`, made by the earlier steps.
+
+Live at https://kitti-bev-predictions.pages.dev/
