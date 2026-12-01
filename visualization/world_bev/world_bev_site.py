@@ -407,7 +407,7 @@ def additional_frames(samples: Samples, drive: str, first_frame: int, min_moving
     return sorted(chosen)
 
 
-def main():
+def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--predictors", nargs="+", default=DEFAULT_PREDICTORS,
                         help=f"predictions to show (default: {' '.join(DEFAULT_PREDICTORS)})")
@@ -416,118 +416,174 @@ def main():
     for predictor in args.predictors:
         if predictor not in PREDICTOR_NAMES:
             raise ValueError(f"no name for predictor {predictor} in PREDICTOR_NAMES")
+    return args
 
-    all_tracks = read_vehicle_tracks()
+
+def drives_of_tracks(all_tracks: list[VehicleTrack]) -> list[str]:
+    """All drives, sorted. Stops if two drives get the same file name."""
     drives = []
     for track in all_tracks:
         if track.drive not in drives:
             drives.append(track.drive)
     drives.sort()
-
-    samples_by_split = {}
-    predictions_by_split = {}  # split -> predictor -> Predictions
-    for split in ["training", "validation", "test"]:
-        samples = read_samples(split)
-        samples_by_split[split] = samples
-        predictions_by_split[split] = {}
-        for predictor in args.predictors:
-            predictions_by_split[split][predictor] = load_predictions(predictor, split,
-                                                                      samples.past.shape[0], samples.future.shape[1])
-
-    chart_predictor_entries = {}  # predictor -> its line in the error chart, before its name in the info panel
-    for predictor_index, predictor in enumerate(args.predictors):
-        chart_predictor_entries[predictor] = legend_chart_predictor(predictor_index, PREDICTOR_NAMES[predictor])
-
-    environment = template_environment()
-    drive_template = environment.get_template("drive.html")
-    index_template = environment.get_template("index.html")
-    os.makedirs(os.path.join(args.out_dir, "drives"), exist_ok=True)
-    os.makedirs(os.path.join(args.out_dir, "thumbnails"), exist_ok=True)
-    for filename in STATIC_FILES:
-        shutil.copyfile(os.path.join(TEMPLATES_DIR, filename), os.path.join(args.out_dir, filename))
-
-    cards = []
     file_names = []
     for drive in drives:
         file_name = drive_file_name(drive)
         if file_name in file_names:
             raise ValueError(f"two drives with the file name {file_name}")
         file_names.append(file_name)
-        tracks = world_bev.tracks_of_drive(all_tracks, drive)
-        summary = world_bev.drive_summary(tracks)
-        split = world_bev.split_of_drive(drive)
-        samples = samples_by_split[split]
-        predictions_of_split = predictions_by_split[split]
-        with_sigma = False
-        for predictor in args.predictors:
-            if predictions_of_split[predictor].sigma is not None:
-                with_sigma = True
+    return drives
 
-        first_frame = frame_with_most_turning_samples(samples, drive)  # the page opens with it
-        frames = []  # in frame order
-        if first_frame is not None:
-            frames = sorted([first_frame] + additional_frames(samples, drive, first_frame, MIN_MOVING_CARS))
-        predictions_world_by_frame = {}  # frame -> predictor -> predictions
-        prediction_count = 0  # per predictor, all frames: all predictors have the same samples
-        frame_entries = []
-        for frame in frames:
-            predictions_world_by_predictor = {}
-            for predictor in args.predictors:
-                predictions_world_by_predictor[predictor] = world_bev.predictions_in_world(
-                    samples, predictions_of_split[predictor], drive, frame)
-            predictions_world_by_frame[frame] = predictions_world_by_predictor
-            prediction_count += len(predictions_world_by_predictor[args.predictors[0]])
-            cars = world_bev.cars_at_frame(tracks, frame)
-            ego_xy = None
-            for car in cars:
-                if car.track.object_type == "Ego":
-                    ego_xy = (float(car.xy[0]), float(car.xy[1]))
-            frame_entries.append(FrameEntry(frame=frame, vehicle_count=len(cars), ego_xy=ego_xy))
 
-        map_svg = world_bev.site_map_svg(tracks, frames, predictions_world_by_frame)
-        dot_step = world_bev.median_dot_step(tracks)
-        panels = car_panels(tracks, drive, frames, samples, predictions_of_split)
+def read_samples_and_predictions(predictors: list[str]) -> tuple[dict[str, Samples],
+                                                                  dict[str, dict[str, Predictions]]]:
+    """split -> Samples, and split -> predictor -> Predictions."""
+    samples_by_split = {}
+    predictions_by_split = {}
+    for split in ["training", "validation", "test"]:
+        samples = read_samples(split)
+        samples_by_split[split] = samples
+        predictions_by_split[split] = {}
+        for predictor in predictors:
+            predictions_by_split[split][predictor] = load_predictions(predictor, split,
+                                                                      samples.past.shape[0], samples.future.shape[1])
+    return samples_by_split, predictions_by_split
 
-        page = drive_template.render(root="../",
-                                     label=drive_label(drive),
-                                     summary=summary,
-                                     first_frame=first_frame,
-                                     frame_entries=frame_entries,
-                                     predictors=args.predictors,
-                                     predictor_names=PREDICTOR_NAMES,
-                                     drive_legend_entries=drive_legend_entries(),
-                                     frame_legend_entries=frame_legend_entries(with_sigma),
-                                     swatch_width=SWATCH_WIDTH,
-                                     swatch_height=SWATCH_HEIGHT,
-                                     map_svg=inline_svg(map_svg.svg),
-                                     map_area=map_svg,
-                                     label_offset=world_bev.EGO_LABEL_OFFSET,
-                                     dot_step=round(dot_step, 3),
-                                     dot_size=world_bev.TRACK_DOT_SIZE,
-                                     car_panels=panels,
-                                     chart_legend_entries=chart_legend_entries(with_sigma),
-                                     chart_predictor_entries=chart_predictor_entries,
-                                     dot_rms=world_bev.DOT_RMS,
-                                     svg_pan_zoom_url=SVG_PAN_ZOOM_URL)
-        with open(os.path.join(args.out_dir, "drives", f"{file_name}.html"), "w") as f:
-            f.write(page)
 
-        thumbnail_path = os.path.join(args.out_dir, "thumbnails", f"{file_name}.png")
-        thumbnail_width, thumbnail_height = world_bev.write_thumbnail_png(thumbnail_path, tracks)
-        cards.append(DriveCard(file_name=file_name,
-                               label=drive_label(drive),
-                               labeled_track_count=summary.labeled_track_count,
-                               first_frame=first_frame,
-                               frame_count=len(frames),
-                               thumbnail_width=thumbnail_width,
-                               thumbnail_height=thumbnail_height))
-        print(f"{drive}: {split}, frames {frames} (opens with {first_frame}), "
-              f"{prediction_count} predictions per predictor, dot step {dot_step:.2f} m")
+def prepare_site_folder(out_dir: str):
+    """The folders of the site, with style.css and map_zoom.js."""
+    os.makedirs(os.path.join(out_dir, "drives"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "thumbnails"), exist_ok=True)
+    for filename in STATIC_FILES:
+        shutil.copyfile(os.path.join(TEMPLATES_DIR, filename), os.path.join(out_dir, filename))
 
-    index_path = os.path.join(args.out_dir, "index.html")
+
+def has_sigma(predictions_by_predictor: dict[str, Predictions], predictors: list[str]) -> bool:
+    """True if at least one of the predictors has sigma."""
+    for predictor in predictors:
+        if predictions_by_predictor[predictor].sigma is not None:
+            return True
+    return False
+
+
+def page_frames(samples: Samples, drive: str) -> tuple[int | None, list[int]]:
+    """The frame the page opens with, and all frames of the page in frame order. (None, []): no samples."""
+    first_frame = frame_with_most_turning_samples(samples, drive)
+    if first_frame is None:
+        return None, []
+    frames = sorted([first_frame] + additional_frames(samples, drive, first_frame, MIN_MOVING_CARS))
+    return first_frame, frames
+
+
+def frame_entry(tracks: list[VehicleTrack], frame: int) -> FrameEntry:
+    cars = world_bev.cars_at_frame(tracks, frame)
+    ego_xy = None
+    for car in cars:
+        if car.track.object_type == "Ego":
+            ego_xy = (float(car.xy[0]), float(car.xy[1]))
+    return FrameEntry(frame=frame, vehicle_count=len(cars), ego_xy=ego_xy)
+
+
+def predictions_in_world_by_frame(samples: Samples, predictions_by_predictor: dict[str, Predictions],
+                                  predictors: list[str], drive: str,
+                                  frames: list[int]) -> dict[int, dict[str, list[world_bev.PredictionInWorld]]]:
+    """frame -> predictor -> the predictions made at the frame, in the world."""
+    predictions_world_by_frame = {}
+    for frame in frames:
+        predictions_world_by_frame[frame] = {}
+        for predictor in predictors:
+            predictions_world_by_frame[frame][predictor] = world_bev.predictions_in_world(
+                samples, predictions_by_predictor[predictor], drive, frame)
+    return predictions_world_by_frame
+
+
+def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Samples,
+                     predictions_by_predictor: dict[str, Predictions], predictors: list[str],
+                     chart_predictor_entries: dict[str, LegendEntry], drive_template: jinja2.Template,
+                     out_dir: str) -> DriveCard:
+    """The page and the thumbnail of one drive. Returns its card for the index page.
+    samples and predictions_by_predictor: of the drive's split."""
+    file_name = drive_file_name(drive)
+    tracks = world_bev.tracks_of_drive(all_tracks, drive)
+    summary = world_bev.drive_summary(tracks)
+    with_sigma = has_sigma(predictions_by_predictor, predictors)
+    first_frame, frames = page_frames(samples, drive)
+    frame_entries = []
+    for frame in frames:
+        frame_entries.append(frame_entry(tracks, frame))
+    predictions_world_by_frame = predictions_in_world_by_frame(samples, predictions_by_predictor, predictors,
+                                                               drive, frames)
+    map_svg = world_bev.site_map_svg(tracks, frames, predictions_world_by_frame)
+    dot_step = world_bev.median_dot_step(tracks)
+    panels = car_panels(tracks, drive, frames, samples, predictions_by_predictor)
+
+    page = drive_template.render(root="../",
+                                 label=drive_label(drive),
+                                 summary=summary,
+                                 first_frame=first_frame,
+                                 frame_entries=frame_entries,
+                                 predictors=predictors,
+                                 predictor_names=PREDICTOR_NAMES,
+                                 drive_legend_entries=drive_legend_entries(),
+                                 frame_legend_entries=frame_legend_entries(with_sigma),
+                                 swatch_width=SWATCH_WIDTH,
+                                 swatch_height=SWATCH_HEIGHT,
+                                 map_svg=inline_svg(map_svg.svg),
+                                 map_area=map_svg,
+                                 label_offset=world_bev.EGO_LABEL_OFFSET,
+                                 dot_step=round(dot_step, 3),
+                                 dot_size=world_bev.TRACK_DOT_SIZE,
+                                 car_panels=panels,
+                                 chart_legend_entries=chart_legend_entries(with_sigma),
+                                 chart_predictor_entries=chart_predictor_entries,
+                                 dot_rms=world_bev.DOT_RMS,
+                                 svg_pan_zoom_url=SVG_PAN_ZOOM_URL)
+    with open(os.path.join(out_dir, "drives", f"{file_name}.html"), "w") as f:
+        f.write(page)
+
+    thumbnail_path = os.path.join(out_dir, "thumbnails", f"{file_name}.png")
+    thumbnail_width, thumbnail_height = world_bev.write_thumbnail_png(thumbnail_path, tracks)
+
+    prediction_count = 0  # per predictor, all frames: all predictors have the same samples
+    for frame in frames:
+        prediction_count += len(predictions_world_by_frame[frame][predictors[0]])
+    print(f"{drive}: {world_bev.split_of_drive(drive)}, frames {frames} (opens with {first_frame}), "
+          f"{prediction_count} predictions per predictor, dot step {dot_step:.2f} m")
+    return DriveCard(file_name=file_name,
+                     label=drive_label(drive),
+                     labeled_track_count=summary.labeled_track_count,
+                     first_frame=first_frame,
+                     frame_count=len(frames),
+                     thumbnail_width=thumbnail_width,
+                     thumbnail_height=thumbnail_height)
+
+
+def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], out_dir: str):
+    index_path = os.path.join(out_dir, "index.html")
     with open(index_path, "w") as f:
         f.write(index_template.render(root="", cards=cards))
-    print(f"wrote {index_path} and {len(drives)} drive pages")
+    print(f"wrote {index_path} and {len(cards)} drive pages")
+
+
+def main():
+    args = parse_arguments()
+    all_tracks = read_vehicle_tracks()
+    drives = drives_of_tracks(all_tracks)
+    samples_by_split, predictions_by_split = read_samples_and_predictions(args.predictors)
+    chart_predictor_entries = {}  # predictor -> its line in the error chart, before its name in the info panel
+    for predictor_index, predictor in enumerate(args.predictors):
+        chart_predictor_entries[predictor] = legend_chart_predictor(predictor_index, PREDICTOR_NAMES[predictor])
+    environment = template_environment()
+    prepare_site_folder(args.out_dir)
+
+    cards = []
+    for drive in drives:
+        split = world_bev.split_of_drive(drive)
+        card = write_drive_page(drive, all_tracks, samples_by_split[split], predictions_by_split[split],
+                                args.predictors, chart_predictor_entries,
+                                environment.get_template("drive.html"), args.out_dir)
+        cards.append(card)
+    write_index_page(environment.get_template("index.html"), cards, args.out_dir)
 
 
 if __name__ == "__main__":
