@@ -23,7 +23,7 @@ RAW_DIR = os.path.join(PROJECT_DIR, "raw_data")
 
 MIN_DEPTH = 0.1  # m, points with a smaller z_cam2 are behind the camera or too close to it to project
 
-""" Edges of a box, as index pairs into the 8 corners of box_corners_world().
+""" Corners of a box, as indices into the 8 corners of box_corners_world().
           7 ---------- 6        top:     4 front left, 5 front right, 6 rear right, 7 rear left
          /|           /|
         4 ---------- 5 |
@@ -33,10 +33,17 @@ MIN_DEPTH = 0.1  # m, points with a smaller z_cam2 are behind the camera or too 
         0 ---------- 1
            front face
 """
-FRONT_EDGES = [(0, 1), (1, 5), (5, 4), (4, 0)]
-OTHER_EDGES = [(1, 2), (2, 3), (3, 0),  # rest of the bottom
-               (5, 6), (6, 7), (7, 4),  # rest of the top
-               (2, 6), (3, 7)]  # rear vertical edges
+BOX_FACES = {"bottom": [0, 1, 2, 3],
+             "top": [4, 5, 6, 7],
+             "front": [0, 1, 5, 4],
+             "rear": [2, 3, 7, 6],
+             "left": [3, 0, 4, 7],
+             "right": [1, 2, 6, 5]}
+# first corner, second corner, the two faces of the edge
+BOX_EDGES = [(0, 1, "bottom", "front"), (1, 2, "bottom", "right"), (2, 3, "bottom", "rear"), (3, 0, "bottom", "left"),
+             (4, 5, "top", "front"), (5, 6, "top", "right"), (6, 7, "top", "rear"), (7, 4, "top", "left"),
+             (0, 4, "front", "left"), (1, 5, "front", "right"), (2, 6, "rear", "right"), (3, 7, "rear", "left")]
+FRONT_EDGES = [(0, 1), (4, 5), (0, 4), (1, 5)]  # same order of corners as in BOX_EDGES
 
 
 def read_camera(drive: str, raw_dir: str = RAW_DIR) -> Camera:
@@ -67,6 +74,15 @@ def camera_to_pixels(points_camera: np.ndarray, camera: Camera) -> np.ndarray:
     return homogeneous[:, :2] / homogeneous[:, 2:3]
 
 
+def points_in_image(points_world: np.ndarray, T_world_cam2: np.ndarray, camera: Camera) -> np.ndarray:
+    """(N, 3) world points -> (N, 2) pixels u, v. NaN for points behind the camera."""
+    points_camera = world_to_camera(points_world, T_world_cam2)
+    in_front = in_front_of_camera(points_camera)
+    pixels = np.full((len(points_world), 2), np.nan)
+    pixels[in_front] = camera_to_pixels(points_camera[in_front], camera)
+    return pixels
+
+
 def box_corners_world(position: np.ndarray, yaw: float, length: float, width: float, height: float) -> np.ndarray:
     """(8, 3): corners of a car's box in the world. position: x, y, z of the middle of the box bottom.
 
@@ -83,6 +99,30 @@ def box_corners_world(position: np.ndarray, yaw: float, length: float, width: fl
     for corner in bottom:
         top.append(corner + up)
     return np.array(bottom + top)
+
+
+def faces_towards_camera(corners_world: np.ndarray, T_world_cam2: np.ndarray) -> list[str]:
+    """Names of the box faces that the camera sees from outside."""
+    camera_position = T_world_cam2[:3, 3]
+    box_center = corners_world.mean(axis=0)
+    faces = []
+    for name, face_corners in BOX_FACES.items():
+        face_center = corners_world[face_corners].mean(axis=0)
+        outward = face_center - box_center
+        if np.dot(camera_position - face_center, outward) > 0:
+            faces.append(name)
+    return faces
+
+
+def visible_box_edges(corners_world: np.ndarray, T_world_cam2: np.ndarray) -> list[tuple[int, int]]:
+    """Edges of the box with at least one face towards the camera. The box hides the other edges itself.
+    Other boxes and objects in the image are not taken into account."""
+    faces = faces_towards_camera(corners_world, T_world_cam2)
+    edges = []
+    for first, second, face_a, face_b in BOX_EDGES:
+        if face_a in faces or face_b in faces:
+            edges.append((first, second))
+    return edges
 
 
 def box_corners_in_image(corners_world: np.ndarray, T_world_cam2: np.ndarray, camera: Camera) -> np.ndarray | None:
