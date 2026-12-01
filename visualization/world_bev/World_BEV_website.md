@@ -183,14 +183,14 @@ site/world_bev/thumbnails/drive_<number>.png
     on wide screens a frame then shows its ego car).
   - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
   - Parked car: size, frames, RMS and largest distance from the mean, the jitter panel (1 m × 1 m, the 0.2 m circle).
-  - Ego and moving car: size, frames; at the frame speed, acceleration, yaw rate, distance to the ego car;
-    over the track distance driven, mean and max speed. The positions are raw, so these are differences between the positions
+  - Ego and moving car: size, frames; "Whole track": distance driven, mean and max speed;
+    "At frame N": speed, acceleration, yaw rate, distance to the ego car, then the sample with t at the frame: window, displacement, yaw change.
+    The positions are raw, so the motion values are differences between the positions
     5 frames before and after (`MOTION_HALF_WINDOW_FRAMES`), about 1 s apart.
-    The sample with t at the frame ("At frame N:"): window, displacement, yaw change.
     Per predictor: ADE, FDE; with σ also NLL, 1σ coverage, 1σ forward and sideways at the last step;
     for `kalman_speed` the speed group at t and the filter's speed, which picks it.
     The block of the selected predictor has a dark left border (one rule per predictor in the page head, as for the groups).
-    The error chart. Without a sample: "No sample at this frame".
+    The error chart. Without a sample: no sample line, no predictions, no chart.
   - Parked cars have no predictions in the panel, even with a sample.
 - Names: "drive 0011". Index cards: track count and the first frame, "frame 11 + 4 more" if there are more; no split.
   Drive page title in two lines, "/" marks the second: drive mode "Drive 0023 / [Whole drive]";

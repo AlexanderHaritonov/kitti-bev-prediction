@@ -46,19 +46,17 @@
 {% endif %}
 <p>{{ car_size(car) }}. <span class="nowrap">Frames {{ car.first_frame }}–{{ car.last_frame }},</span>
 <span class="nowrap">{{ "%.1f" | format(car.duration) }}&nbsp;s.</span></p>
+<h3>Whole track</h3>
+<p><span class="nowrap">{{ "%.0f" | format(car.motion.distance_driven) }}&nbsp;m driven,</span>
+<span class="nowrap">mean {{ "%.1f" | format(car.motion.mean_speed) }}&nbsp;m/s,</span>
+<span class="nowrap">max {{ "%.1f" | format(car.motion.max_speed) }}&nbsp;m/s.</span></p>
+{# the motion from the positions, then the sample with t at the frame. Without a sample: no sample line, no predictions #}
 <h3>At frame {{ car.frame }}</h3>
 <p><span class="nowrap">{{ "%.1f" | format(car.motion.speed) }}&nbsp;m/s,</span>
 <span class="nowrap">{{ "%+.1f" | format(car.motion.acceleration) }}&nbsp;m/s²,</span>
 <span class="nowrap">yaw rate {{ left_or_right(car.motion.yaw_rate, "°/s") }}</span>
 {%- if car.distance_to_ego is not none %}, <span class="nowrap">{{ "%.1f" | format(car.distance_to_ego) }}&nbsp;m from the ego car</span>{% endif %}.</p>
-<h3>Whole track</h3>
-<p><span class="nowrap">{{ "%.0f" | format(car.motion.distance_driven) }}&nbsp;m driven,</span>
-<span class="nowrap">mean {{ "%.1f" | format(car.motion.mean_speed) }}&nbsp;m/s,</span>
-<span class="nowrap">max {{ "%.1f" | format(car.motion.max_speed) }}&nbsp;m/s.</span></p>
-<h3>At frame {{ car.frame }}:</h3>
-{% if car.sample is none %}
-<p>No sample at this frame: the track has too few frames around it, or it was cut at a label error.</p>
-{% else %}
+{% if car.sample is not none %}
 <p><span class="nowrap">From t&nbsp;−&nbsp;{{ "%.2f" | format(car.sample.past_seconds) }}&nbsp;s to t&nbsp;+&nbsp;{{ "%.2f" | format(car.sample.future_seconds) }}&nbsp;s:</span>
 <span class="nowrap">moved {{ "%.1f" | format(car.sample.displacement) }}&nbsp;m,</span>
 <span class="nowrap">turned {{ left_or_right(car.sample.yaw_change, "°") }}.</span></p>
