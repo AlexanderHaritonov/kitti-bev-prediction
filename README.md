@@ -1,7 +1,9 @@
 # KITTI BEV Predictions
 
 Predicting car tracks in a bird's-eye view (BEV), from the KITTI raw drives.
-Done so far: training data and baselines (constant velocity, linear Kalman with [postion,speed] state model)
+
+Done so far: training data and baselines (constant velocity, linear Kalman with [postion,speed] state model).
+
 Next:
 - kNN baseline
 - UKF baseline
