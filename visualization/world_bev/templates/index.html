@@ -1,8 +1,8 @@
 {% extends "base.html" %}
-{% block title %}World BEV maps{% endblock %}
+{% block title %}KITTI BEV Predictions{% endblock %}
 {% block body %}
-<h1>World BEV maps</h1>
-<p>KITTI raw drives. A click opens the frame with the most turning cars.</p>
+<h1>KITTI BEV Predictions</h1>
+<p>Car tracks from KITTI raw drives, seen from above, with predicted paths. A click opens the frame with the most turning cars.</p>
 <div class="grid">
 {% for card in cards %}
 <a class="card" href="drives/{{ card.file_name }}.html">
