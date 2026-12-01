@@ -28,6 +28,8 @@ a { color: #2a78d6; }
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
 /* heading with the mode selector on the left, "All drives" on the right */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
+/* Drive page title: drive name, vehicle count, "Prediction method:", or the text of a drive without samples */
+.page-head h1 { font-size: 16px; font-weight: 600; }
 
 /* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has the group axes_drive, */
 /* and per frame axes_frame_<frame> and one group per predictor (axes_predictions_<frame>_<predictor>), */
@@ -35,11 +37,10 @@ a { color: #2a78d6; }
 .map-page[data-mode="drive"] .frame-only, .map-page[data-mode="drive"] [id^="axes_frame_"],
 .map-page[data-mode="drive"] [id^="axes_predictions_"] { display: none; }
 .map-page[data-mode="frame"] .drive-only, .map-page[data-mode="frame"] #axes_drive { display: none; }
-/* Mode selector: the drive name above the selector, the name in the h1 font */
-.mode-select { display: inline-flex; flex-direction: column; gap: 2px; margin-right: 6px; }
-/* Prediction method: after the vehicle count, the label above the selector, in the h1 font but smaller, bold */
-.predictor-select { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 6px;
-                    font-size: 16px; font-weight: 600; }
+/* Mode selector: the drive name and the vehicle count above the selector; the selector keeps its own width */
+.mode-select { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-right: 6px; }
+/* Prediction method: after the vehicle count, the label above the selector */
+.predictor-select { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 6px; }
 /* both selectors dark, their lists light */
 .mode-select select, .predictor-select select { font: inherit; font-size: 16px; font-weight: 400; padding: 2px 6px;
     cursor: pointer; border: 1px solid #52514e; border-radius: 4px; background: #52514e; color: #fcfcfb; }

@@ -3,6 +3,7 @@
 // Lines: style.css. Dots: on every zoom, each dot shape shrinks by the real zoom (screen px per SVG unit),
 // and zoomed out also by dotPixels(), so that the dots do not merge into a thick band.
 // matplotlib draws all dots of a line from one shape in <defs>; a CSS transform on it does not reach the dots in Chrome.
+// The end dots of μ (in the predictions groups) only shrink by the real zoom: they keep their size on screen.
 // The ego label (the only label on the map): it shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
@@ -33,7 +34,9 @@ var boxTop = Number(mapElement.dataset.sceneYMax) + SCENE_MARGIN_METRES;
 var xAxis = document.getElementById("x-axis");
 var yAxis = document.getElementById("y-axis");
 var grid = document.getElementById("map-grid");
-var dotShapes = map.querySelectorAll('g[id^="axes"] > g[id^="line2d"] > defs > path');
+var dotShapes = map.querySelectorAll('g[id^="axes_drive"] > g[id^="line2d"] > defs > path, ' +
+                                     'g[id^="axes_frame"] > g[id^="line2d"] > defs > path');  // track dots
+var endDotShapes = map.querySelectorAll('g[id^="axes_predictions"] > g[id^="line2d"] > defs > path');  // μ end dots
 var dotSize = Number(mapElement.dataset.dotSize);  // diameter the dots are drawn with, SVG units; also the largest on screen
 var dotStep = Number(mapElement.dataset.dotStep);  // metres between two dots of a moving track (median of the drive)
 var panZoom = null;
@@ -85,7 +88,7 @@ function dotPixels() {
     return Math.min(Math.max(pixels, SMALLEST_DOT_PIXELS), dotSize);
 }
 
-// Labels the same size on screen at every zoom: 1 SVG unit is 1 screen pixel. Dots dotPixels() on screen.
+// Labels and μ end dots the same size on screen at every zoom: 1 SVG unit is 1 screen pixel. Track dots dotPixels() on screen.
 function keepMarkSizes() {
     if (panZoom === null) {
         return;
@@ -94,6 +97,9 @@ function keepMarkSizes() {
     var dotScale = scale * dotPixels() / dotSize;
     for (var i = 0; i < dotShapes.length; i++) {
         dotShapes[i].setAttribute("transform", "scale(" + dotScale + ")");
+    }
+    for (var k = 0; k < endDotShapes.length; k++) {
+        endDotShapes[k].setAttribute("transform", "scale(" + scale + ")");
     }
     for (var j = 0; j < labelGroups.length; j++) {
         labelGroups[j].setAttribute("transform",

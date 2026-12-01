@@ -35,7 +35,13 @@
 <h1>{{ label | capitalize }}. No samples, so no predictions.</h1>
 {% else %}
 {# each frame entry has the position of its ego car: the view moves to it #}
-<h1><span class="mode-select">{{ label | capitalize }}
+{# the drive name and the vehicle count of the selected frame in one line, the mode selector under them #}
+<h1><span class="mode-select"><span>{{ label | capitalize }}
+<span class="frame-only">
+{% for entry in frame_entries %}
+<span class="frame-{{ entry.frame }}">with {{ entry.vehicle_count }} vehicle{{ "" if entry.vehicle_count == 1 else "s" }} visible.</span>
+{% endfor %}
+</span></span>
 <select aria-label="Map mode">
 <option value="drive">Whole drive</option>
 {% for entry in frame_entries %}
@@ -44,9 +50,6 @@
 {% endfor %}
 </select></span>
 <span class="frame-only">
-{% for entry in frame_entries %}
-<span class="frame-{{ entry.frame }}">with {{ entry.vehicle_count }} vehicle{{ "" if entry.vehicle_count == 1 else "s" }} visible.</span>
-{% endfor %}
 <label class="predictor-select">Prediction method:
 <select>
 {% for predictor in predictors %}

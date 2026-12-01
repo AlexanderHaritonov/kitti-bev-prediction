@@ -154,12 +154,31 @@ def legend_moving() -> LegendEntry:
                        tooltip=f"moving vehicles, one color per track, {len(world_bev.TRACK_COLORS)} colors in turn")
 
 
-def legend_mu() -> LegendEntry:
-    return LegendEntry(label="μ",
-                       lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.MU_LINE_WIDTH, 2, SWATCH_WIDTH - 2)],
+def legend_future_track() -> LegendEntry:
+    """The track after the frame: a line without dots, in black as the ego car's."""
+    return LegendEntry(label="track after the frame",
+                       lines=[swatch_line(world_bev.EGO_COLOR, world_bev.FUTURE_TRACK_LINE_WIDTH, 2, SWATCH_WIDTH - 2)],
                        dots=[],
                        ellipses=[],
-                       tooltip="prediction μ, in the vehicle's color")
+                       tooltip="the track after the frame, in the vehicle's color")
+
+
+def ahead_text(output_steps: int, seconds_per_step: float) -> str:
+    """15, 0.1035 -> "15 frames (1.55 s)\""""
+    return f"{output_steps} frames ({output_steps * seconds_per_step:.2f} s)"
+
+
+def legend_mu(output_steps: int, seconds_per_step: float) -> LegendEntry:
+    """A dashed line with the end dot at its right end."""
+    end_dot_x = SWATCH_WIDTH - 2 - world_bev.MU_END_DOT_SIZE * LEGEND_SCALE / 2
+    dash = (world_bev.MU_DASH[0] * world_bev.MU_LINE_WIDTH, world_bev.MU_DASH[1] * world_bev.MU_LINE_WIDTH)  # in points
+    return LegendEntry(label=f"predicted μ, up to {output_steps} frames ahead",
+                       lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.MU_LINE_WIDTH, 2, end_dot_x, dash)],
+                       dots=[swatch_dot(world_bev.MU_END_DOT_FILL, world_bev.MU_END_DOT_SIZE, end_dot_x,
+                                        world_bev.MUTED_COLOR, world_bev.MU_END_DOT_EDGE_WIDTH)],
+                       ellipses=[],
+                       tooltip=f"predicted mean position per step, in the vehicle's color; "
+                               f"the white dot is {ahead_text(output_steps, seconds_per_step)} ahead")
 
 
 def legend_sigma() -> LegendEntry:
@@ -172,12 +191,13 @@ def legend_sigma() -> LegendEntry:
                        css_class="sigma-entry")
 
 
-def legend_true_future() -> LegendEntry:
-    return LegendEntry(label="true future",
-                       lines=[swatch_line(world_bev.TRUE_FUTURE_COLOR, world_bev.TRUE_FUTURE_LINE_WIDTH,
-                                          2, SWATCH_WIDTH - 2, world_bev.TRUE_FUTURE_DASH)],
-                       dots=[],
-                       ellipses=[])
+def legend_true_end(output_steps: int, seconds_per_step: float) -> LegendEntry:
+    return LegendEntry(label=f"true position {output_steps} frames ahead",
+                       lines=[],
+                       dots=[swatch_dot(world_bev.TRUE_END_DOT_COLOR, world_bev.TRUE_END_DOT_SIZE, SWATCH_WIDTH / 2)],
+                       ellipses=[],
+                       tooltip=f"where the vehicle really was {ahead_text(output_steps, seconds_per_step)} "
+                               f"after the frame; the distance to the white dot is the FDE")
 
 
 def drive_legend_entries() -> list[LegendEntry]:
@@ -185,12 +205,12 @@ def drive_legend_entries() -> list[LegendEntry]:
     return [legend_ego(), legend_moving()]
 
 
-def frame_legend_entries(with_sigma: bool) -> list[LegendEntry]:
+def frame_legend_entries(with_sigma: bool, output_steps: int, seconds_per_step: float) -> list[LegendEntry]:
     """Legend of the frame mode: also the predictions."""
-    entries = [legend_ego(), legend_moving(), legend_mu()]
+    entries = [legend_ego(), legend_moving(), legend_future_track(),
+               legend_mu(output_steps, seconds_per_step), legend_true_end(output_steps, seconds_per_step)]
     if with_sigma:
         entries.append(legend_sigma())
-    entries.append(legend_true_future())
     return entries
 
 
@@ -538,7 +558,8 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                                  predictors_without_sigma=predictors_without_sigma(predictions_by_predictor,
                                                                                    predictors),
                                  drive_legend_entries=drive_legend_entries(),
-                                 frame_legend_entries=frame_legend_entries(with_sigma),
+                                 frame_legend_entries=frame_legend_entries(with_sigma, samples.future.shape[1],
+                                                                           samples.seconds_per_step),
                                  swatch_width=SWATCH_WIDTH,
                                  swatch_height=SWATCH_HEIGHT,
                                  map_svg=inline_svg(map_svg.svg),

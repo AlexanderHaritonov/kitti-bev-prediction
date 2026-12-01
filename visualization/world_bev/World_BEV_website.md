@@ -20,20 +20,24 @@ All in `visualization/world_bev/`. Run from the project folder:
 ## SVG side: `plot_world_bev.py`
 
 - Line widths, dot sizes and the dash pattern become named constants next to the colors. The HTML legend uses the same values.
-  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), the ego label 11 px, μ 3 px, 1σ 1.5 px.
+  They are in points; on the site 1 point is 1 screen pixel at every zoom. Tracks 2 px, dots 3 to 6 px (see Zoom), the ego label 11 px, μ 2 px, 1σ 1.5 px.
+  Frame view: the track after the frame 2 px without dots, μ dashed (6 px dash, 3 px gap), 1σ at 40 %,
+  the μ end dot 7 px with a 1.5 px edge, the true end dot 7 px too.
   μ is wider than the track, so it shows on its own track.
 - Two views. `draw_drive_view`: the ego and moving tracks, each parked car as one box at its mean position and mean yaw (`parked_pose`), no dots.
   `draw_frame_view`: only the cars at the frame as boxes, the whole tracks of the ego and moving ones among them. Parked cars without dots.
+  `draw_tracks_at_frame`: each track up to the frame with dots, after it the line only, without dots, so μ shows on it.
   No track ids on the map: only the ego track has a label, "ego", at its end (`draw_ego_label`).
   Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
-- Predictions: `draw_true_futures` (dashed) and `draw_predictions` (μ and 1σ ellipses), apart, so they can go into different groups.
-  Parked cars have no prediction and no true future on the map (`predictions_of_moving_cars`), only their box,
+- Predictions: `draw_predictions` draws all 1σ ellipses first, then μ on top, dashed, with a white dot at the last step,
+  then on top of all a dark dot at the true position of the last step (the true end dot). No true future line: the track after the frame shows it.
+  Parked cars have no prediction and no true end dot on the map (`predictions_of_moving_cars`), only their box,
   even when they have a sample at the frame (157 parked cars at the page frames). The data and the metrics keep them.
 - `site_map_svg(tracks, frames, predictions_world_by_frame)` → `MapSvg`: SVG text and the area it shows (m). The map fills the SVG, no ticks, no grid, transparent. No title, no legend.
-  One axes per group on top of each other: `axes_drive`; per frame `axes_frame_<frame>` (frame view and true futures) and `axes_predictions_<frame>_<predictor>` per predictor (μ and 1σ).
-  The true futures come from the first predictor: all predictors have the same samples.
+  One axes per group on top of each other: `axes_drive`; per frame `axes_frame_<frame>` (frame view) and `axes_predictions_<frame>_<predictor>` per predictor (μ, 1σ, true end dots).
+  The true end dots are the same for all predictors, but each predictions group has its own: JS keeps all dots there at their size.
   Each axes also takes the data boxes of all others, so all show the same area; if not, it stops.
-- `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view, the true futures and the predictions of one predictor.
+- `world_bev_svg(tracks, frame, predictions_world)` → SVG text with axes, for `plots/`: the drive view, with `--frame` the frame view and the predictions of one predictor.
 - `parked_panels_svg(parked_tracks)` → SVG text: the strip of parked panels, with titles. Only for `plots/`.
 - `parked_panel_svg(track)` → SVG text: the panel of one parked car, without title, for the info panel.
 - `error_chart_svg(seconds_ahead, errors, sigma_radii)` → SVG text: per predictor the error per output step (solid)
@@ -53,8 +57,9 @@ All in `visualization/world_bev/`. Run from the project folder:
 | ego | black `#0b0b0b` |
 | parked | gray `#898781` |
 | moving | `TRACK_COLORS` in turn, by track id: blue, orange, aqua, green, violet, red |
-| car at the frame, μ, 1σ | the car's track color |
-| true future | dark gray `#52514e` |
+| car at the frame, its track after the frame, μ, 1σ | the car's track color |
+| μ end dot | white, edge in the car's track color |
+| true end dot | dark gray `#52514e` |
 | grid | `#d5d3cc` |
 | predictors in the error chart | `CHART_COLORS` in the order of `--predictors`: dark gray, blue, orange, aqua |
 
@@ -78,8 +83,10 @@ All in `visualization/world_bev/`. Run from the project folder:
 - No HTML in Python: the text and markup are in the templates, Python passes data.
 - Legend, one function per entry, each returns a `LegendEntry` (label, swatch lines, dots, ellipses; px) in the plot's colors and line widths,
   at their size on the map (`LEGEND_SCALE` 1):
-  `legend_ego()`, `legend_moving()`, `legend_mu()`, `legend_sigma()`, `legend_true_future()`.
-  `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma)`: also μ, 1σ, true future. μ and 1σ without the predictor's name: the selector shows it.
+  `legend_ego()`, `legend_moving()`, `legend_future_track()`, `legend_mu()`, `legend_true_end()`, `legend_sigma()`.
+  `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma, output_steps, seconds_per_step)`: also the track after the frame (black line, no dots),
+  "predicted μ, up to 15 frames ahead" (dashed line and white dot), "true position 15 frames ahead" (dark dot), 1σ.
+  The 15 frames and 1.55 s (in the tooltips) come from the samples. μ and 1σ without the predictor's name: the selector shows it.
   1σ has the class `sigma-entry`; it is hidden while a predictor without σ (`predictors_without_sigma()`) is selected.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
 - `drive.html`: title, mode selector, prediction method selector, legend per mode, the map SVG inlined and zoomable, the info panel.
@@ -113,10 +120,13 @@ site/world_bev/thumbnails/drive_<number>.png
 
 - File names without the date: all drives are from 2011_09_26. `main` stops if two drives get the same name.
 
-- 37 drive pages, 1.0 MB on average, the largest 3.1 MB (drive 0057, 5 frames; 550 kB gzipped). Cloudflare Pages allows 25 MiB per file.
+- 37 drive pages, 1.0 MB on average, the largest 2.8 MB (drive 0057, 5 frames; 520 kB gzipped). Cloudflare Pages allows 25 MiB per file.
 - Zoom: mouse wheel zooms, dragging pans, on the inlined SVG.
   Lines and dots keep their size on screen, 1 SVG unit is 1 px: CSS `vector-effect: non-scaling-stroke` for lines,
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
+  The μ end dots and the true end dots are the only dots in the `axes_predictions_*` groups: JS scales them by 1 / real zoom only,
+  so they stay 7 px. The dashes of μ keep their length on screen too (`vector-effect: non-scaling-stroke`).
+  The track dots, in `axes_drive` and `axes_frame_*`, also get the dot size below.
   A CSS transform on those shapes did not reach the dots in Chrome; the `transform` attribute does.
   Dot size on screen: half the on-screen distance between two dots, between 3 px (`SMALLEST_DOT_PIXELS`) and `TRACK_DOT_SIZE` (6 px).
   The distance is `median_dot_step(tracks)` × px per metre: the median step between two frames of the ego and moving tracks, without steps under 0.1 m (standing).
@@ -133,7 +143,7 @@ site/world_bev/thumbnails/drive_<number>.png
   All groups show the same area. "Whole drive" keeps the view; a frame moves the view to its ego car, the zoom stays.
   Page load: frame mode, the first frame. Drives without samples: drive mode only, no selector.
 - Prediction method selector: `data-predictor` on `.map-page`, a `<select>` after the vehicle count, the label "Prediction method:" above it, both in the h1 font at 16 px, only in frame mode.
-  Label bold. Both selectors dark at 16 px, their lists of entries light.
+  The whole drive page title is 16 px, bold (`.page-head h1`): drive name, vehicle count, the label, and the text of a drive without samples. Both selectors dark at 16 px, their lists of entries light.
   Entries "Kalman, fixed process variance", "Kalman, speed-dependent process variance" and "Constant velocity" (`PREDICTOR_NAMES`).
   `drive.html` writes one CSS rule per frame and predictor into the page head: it hides `#axes_predictions_<frame>_<predictor>` unless `data-frame` is that frame and `data-predictor` that predictor.
   It also writes one rule per predictor without σ: it hides `.sigma-entry` in the legend while `data-predictor` is that predictor.
@@ -152,7 +162,7 @@ site/world_bev/thumbnails/drive_<number>.png
   On every pan and zoom (`onUpdatedCTM`), JS works out the visible metres from the map limits (`data-` attributes on `#map`) and redraws ticks and grid lines,
   one step of 1, 2 or 5 × 10ⁿ m, at least 80 px apart.
 - Drive page height: the top (heading, legend, map with axes, hint) fills the window, the map takes the height left, at least 300 px.
-  The heading has the drive name with the mode selector under it on the left and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
+  The heading has the drive name and the vehicle count in one line with the mode selector under them on the left and "All drives" on the right. The map takes 2/3 of the width, "x East (m)" is right of the x axis, level with the tick numbers.
   Under 700 px window width: the map takes the whole width, "x East (m)" below the x axis.
   Under the map the hint and "Parked cars: 6 of 7 under 0.2 m RMS", plain text.
 - Info panel: right of the map, in the column of "x East (m)", as high as the map; it scrolls if the info is taller.
@@ -245,3 +255,15 @@ site/world_bev/thumbnails/drive_<number>.png
    It has no σ: μ only on the map, ADE and FDE only in the info panel, and only the error line in the chart (orange).
    Its μ differs from the Kalman μ, so its error line shows apart. "1σ per step" leaves the legend while it is selected.
    The pages grow little, about 1 %: μ lines without ellipses.
+4. μ was hard to see: it lay on the car's own track after the frame, whose dots are wider than μ, in the same color.
+   Now in frame view the track after the frame is thin and faint, without dots; the ellipses are lighter and under μ;
+   μ ends in a white dot, which also shows a standing car (the dot in its box). A halo under μ was tried and dropped:
+   with the faint track it adds little, and it cut a light stripe through the car's box.
+   The pages became smaller, 38.3 MB to 35.5 MB in all: no dots on the track after the frame.
+5. The dashed true future is gone: it lay on the track after the frame, the same positions. Instead a dark dot marks the true position
+   15 frames ahead, on top of μ's white dot: the distance between the two is the FDE, and on a perfect prediction the dark dot sits in the white one.
+   The track after the frame is bolder again, 2 px at 50 %, still without dots. Legend: "predicted μ, up to 15 frames ahead"
+   and "true position 15 frames ahead".
+6. μ dashed: predicted, while the solid track after the frame is measured. The true end dot 7 px, as the μ end dot:
+   on a perfect prediction the dark dot covers the white one, only a thin rim in the car's color shows.
+7. The track after the frame at full opacity, μ 2 px as the tracks. The dashes stay 6 px with 3 px gaps.

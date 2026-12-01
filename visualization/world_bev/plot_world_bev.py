@@ -2,12 +2,12 @@
 
 Two views. Drive view: the ego and moving tracks, each parked car as one box at its mean position and mean yaw.
 Frame view: only the cars at one frame, as their boxes, the tracks of the ego and moving ones, and the predictions
-made at that frame.
+made at that frame. The tracks after the frame have no dots, so the predictions show on them.
 Parked cars should be dots. A labeled track is parked if all its positions stay within PARKED_SPREAD of their mean.
 The parked panels show each parked car's positions around their mean, at true scale, with a DOT_RMS circle.
 Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Car boxes and predictions
 in their track's color. No track ids on the map: only the ego track has a label, "ego".
-Parked cars are only boxes: no track, no prediction, no true future.
+Parked cars are only boxes: no track, no prediction, no true end dot.
 Each car box is one SVG group with the id car_drive_<key> or car_frame_<frame>_<key>, so the site can find a click on it.
 The error chart shows the error of each predictor per output step, for the info panel of the site.
 
@@ -64,7 +64,7 @@ EGO_COLOR = "#0b0b0b"
 PARKED_COLOR = "#898781"
 # moving tracks take these in turn, by track id: blue, orange, aqua, green, violet, red
 TRACK_COLORS = ["#2a78d6", "#eb6834", "#1baf7a", "#008300", "#6250d6", "#e34948"]
-TRUE_FUTURE_COLOR = "#52514e"
+TRUE_END_DOT_COLOR = "#52514e"
 TEXT_COLOR = "#52514e"
 MUTED_COLOR = "#898781"
 GRID_COLOR = "#d5d3cc"
@@ -77,13 +77,18 @@ EGO_LABEL_SIZE = 11  # "ego" at the end of the ego track; other tracks have no l
 EGO_LABEL_OFFSET = 3.0  # up and right of the track end
 CAR_LINE_WIDTH = 1.0  # box outline and the line to the nose
 CAR_FILL_OPACITY = 0.25
-MU_LINE_WIDTH = 3.0  # wider than the track, so it shows on its own track
+FUTURE_TRACK_LINE_WIDTH = 2.0  # frame view: the track after the frame, without dots
+MU_LINE_WIDTH = 2.0  # dashed
+MU_DASH = (3.0, 1.5)  # dash, gap, in line widths: matplotlib multiplies them by the line width
+MU_END_DOT_SIZE = 7.0  # diameter, the dot at the last step of mu
+MU_END_DOT_EDGE_WIDTH = 1.5  # in the car's color
+MU_END_DOT_FILL = "#ffffff"
+TRUE_END_DOT_SIZE = MU_END_DOT_SIZE  # diameter, the true position at the last step, on top of the mu end dot
 SIGMA_LINE_WIDTH = 1.5
-SIGMA_OPACITY = 0.7
-TRUE_FUTURE_LINE_WIDTH = 0.9
-TRUE_FUTURE_DASH = (3.0, 2.0)  # dash, gap
+SIGMA_OPACITY = 0.4
 PANEL_DOT_SIZE = 1.5  # diameter
 DOT_CIRCLE_LINE_WIDTH = 0.6
+DOT_CIRCLE_DASH = (3.0, 2.0)  # dash, gap
 THUMBNAIL_TRACK_LINE_WIDTH = 0.6  # thin: the whole drive in a small picture
 THUMBNAIL_TRACK_DOT_SIZE = 1.2  # diameter
 
@@ -339,6 +344,20 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
             draw_ego_label(axes, xy[-1])
 
 
+def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
+    """Each track up to the frame: a dot per frame on a line. After the frame: only the line, no dots.
+    Ego label: "ego" at its last position. All tracks must have the frame."""
+    for track in tracks:
+        color = colors[track.track_id]
+        xy = track.positions[:, :2]
+        index = frame - track.frames[0]  # frames of a track are consecutive
+        axes.plot(xy[:index + 1, 0], xy[:index + 1, 1], color=color, linewidth=TRACK_LINE_WIDTH,
+                  marker="o", markersize=TRACK_DOT_SIZE, markeredgewidth=0)
+        axes.plot(xy[index:, 0], xy[index:, 1], color=color, linewidth=FUTURE_TRACK_LINE_WIDTH)
+        if track.object_type == "Ego":
+            draw_ego_label(axes, xy[-1])
+
+
 def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str], view: str):
     """Each car: its box from above, lightly filled, and a line from its position to the nose.
     The box is one SVG group with the id car_<view>_<key>; view is "drive" or "frame_<frame>"."""
@@ -367,24 +386,26 @@ def predictions_of_moving_cars(predictions: list[PredictionInWorld],
     return result
 
 
-def draw_true_futures(axes: Axes, predictions: list[PredictionInWorld]):
-    """True future of each prediction, dashed, from the car at t."""
-    for prediction in predictions:
-        true_line = np.vstack([prediction.start, prediction.true_future])
-        axes.plot(true_line[:, 0], true_line[:, 1], color=TRUE_FUTURE_COLOR, linewidth=TRUE_FUTURE_LINE_WIDTH,
-                  linestyle=(0, TRUE_FUTURE_DASH))
-
-
 def draw_predictions(axes: Axes, predictions: list[PredictionInWorld], colors: dict[int, str]):
-    """Predicted mu as a line from the car at t, 1σ ellipses if there is sigma. Both in the car's color."""
+    """1σ ellipses if there is sigma, then predicted mu on top of all ellipses: a dashed line from the car at t,
+    with a white dot at the last step. All in the car's color.
+    On top of all: a dark dot at the true position of the last step."""
     for prediction in predictions:
         color = colors[prediction.track_id]
-        mu_line = np.vstack([prediction.start, prediction.mu])
-        axes.plot(mu_line[:, 0], mu_line[:, 1], color=color, linewidth=MU_LINE_WIDTH)
         if prediction.ellipses is not None:
             for ellipse in prediction.ellipses:
                 axes.plot(ellipse[:, 0], ellipse[:, 1], color=color, linewidth=SIGMA_LINE_WIDTH,
                           alpha=SIGMA_OPACITY)
+    for prediction in predictions:
+        color = colors[prediction.track_id]
+        mu_line = np.vstack([prediction.start, prediction.mu])
+        axes.plot(mu_line[:, 0], mu_line[:, 1], color=color, linewidth=MU_LINE_WIDTH, linestyle=(0, MU_DASH))
+        axes.plot(prediction.mu[-1, 0], prediction.mu[-1, 1], linestyle="none", marker="o",
+                  markersize=MU_END_DOT_SIZE, markerfacecolor=MU_END_DOT_FILL, markeredgecolor=color,
+                  markeredgewidth=MU_END_DOT_EDGE_WIDTH)
+    for prediction in predictions:
+        axes.plot(prediction.true_future[-1, 0], prediction.true_future[-1, 1], linestyle="none", marker="o",
+                  markersize=TRUE_END_DOT_SIZE, color=TRUE_END_DOT_COLOR, markeredgewidth=0)
 
 
 def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str]):
@@ -401,14 +422,14 @@ def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, st
 
 
 def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
-    """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars.
-    Parked cars only as boxes. No predictions."""
+    """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars,
+    without dots after the frame. Parked cars only as boxes. No predictions."""
     cars = cars_at_frame(tracks, frame)
     moving_tracks = []  # and the ego track
     for car in cars:
         if not is_parked(car.track):
             moving_tracks.append(car.track)
-    draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_ego_label=True)
+    draw_tracks_at_frame(axes, moving_tracks, frame, colors)
     draw_car_boxes(axes, cars, colors, f"frame_{frame}")
 
 
@@ -419,7 +440,7 @@ def draw_parked_panel(axes: Axes, track: VehicleTrack, with_title: bool):
     rms, largest = track_spread(track)
     angles = np.linspace(0, 2 * math.pi, 73)
     axes.plot(DOT_RMS * np.cos(angles), DOT_RMS * np.sin(angles), color=TEXT_COLOR,
-              linewidth=DOT_CIRCLE_LINE_WIDTH, linestyle=(0, TRUE_FUTURE_DASH))
+              linewidth=DOT_CIRCLE_LINE_WIDTH, linestyle=(0, DOT_CIRCLE_DASH))
     axes.plot(offsets[:, 0], offsets[:, 1], linestyle="none", marker="o", markersize=PANEL_DOT_SIZE,
               color=PARKED_COLOR, markeredgewidth=0)
     axes.set_xlim(-PANEL_HALF_SIZE, PANEL_HALF_SIZE)
@@ -492,8 +513,8 @@ def site_map_axes(figure: Figure, gid: str) -> Axes:
 def site_map_svg(tracks: list[VehicleTrack], frames: list[int],
                  predictions_world_by_frame: dict[int, dict[str, list[PredictionInWorld]]]) -> MapSvg:
     """The map of one drive for the site, as SVG with groups on top of each other:
-    axes_drive with the drive view. Per frame axes_frame_<frame> with the frame view and the true futures,
-    and axes_predictions_<frame>_<predictor> with mu and the 1σ ellipses of each predictor.
+    axes_drive with the drive view. Per frame axes_frame_<frame> with the frame view,
+    and axes_predictions_<frame>_<predictor> with mu, the 1σ ellipses and the true end dots of each predictor.
     All show the same area, so the page can show some of them and switch without moving the map.
     predictions_world_by_frame: frame -> predictor -> predictions."""
     figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
@@ -506,10 +527,6 @@ def site_map_svg(tracks: list[VehicleTrack], frames: list[int],
         frame_axes = site_map_axes(figure, f"axes_frame_{frame}")
         draw_frame_view(frame_axes, tracks, frame, colors)
         predictors = list(predictions_world_by_predictor.keys())
-        if len(predictors) > 0:
-            # all predictors have the same samples, so the true futures of the first one
-            draw_true_futures(frame_axes, predictions_of_moving_cars(predictions_world_by_predictor[predictors[0]],
-                                                                     tracks))
         all_axes.append(frame_axes)
         for predictor in predictors:
             predictions_axes = site_map_axes(figure, f"axes_predictions_{frame}_{predictor}")
@@ -549,9 +566,7 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
         draw_drive_view(axes, tracks, colors)
     else:
         draw_frame_view(axes, tracks, frame, colors)
-        moving_predictions = predictions_of_moving_cars(predictions_world, tracks)
-        draw_true_futures(axes, moving_predictions)
-        draw_predictions(axes, moving_predictions, colors)
+        draw_predictions(axes, predictions_of_moving_cars(predictions_world, tracks), colors)
     return svg_text(figure)
 
 
