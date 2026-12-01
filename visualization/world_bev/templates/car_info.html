@@ -1,6 +1,7 @@
 {# Info panel of a drive page, next to the map. One hidden block per parked car, id car_info_<key>, #}
 {# and per frame one per ego and moving car, id car_info_<frame>_<key>. #}
-{# map_zoom.js shows the block of the car whose box is clicked on the map. Data: CarPanels in world_bev_site.py. #}
+{# map_zoom.js shows the block of the car whose box is clicked on the map; on wide screens first the ego car's at the frame. #}
+{# Data: CarPanels in world_bev_site.py. #}
 {# &nbsp; between a number and its unit; span.nowrap: a group that goes to the next line as a whole. #}
 {% from "legend.html" import swatch, legend %}
 

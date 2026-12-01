@@ -167,14 +167,20 @@ site/world_bev/thumbnails/drive_<number>.png
   Under the map the hint and "Parked cars: 6 of 7 under 0.2 m RMS", plain text.
 - Info panel: right of the map, in the column of "x East (m)", as high as the map; it scrolls if the info is taller.
   Under 700 px it lies over the bottom of the window (at most half its height), only while a car is shown.
-  - A click on a car's box shows its block and draws the box's outline 3 px wide (class `selected`).
+  - A click on a car's box shows its block and marks the box: fill opacity 0.5 and the outline 3 px wide (class `selected`).
     Parked cars in both modes, block `car_info_<key>`; the ego car and the moving cars only in frame mode, where they are boxes,
     block `car_info_<frame>_<key>`. JS looks for the frame's block first, then the parked one.
+  - The mouse over a box: fill opacity 0.5. Only with `@media (hover: hover)`: on touch screens the hover stays after a tap.
+  - Wide screens: the page load and a change to a frame show the info of the frame's ego car (box `car_frame_<frame>_ego`).
+    Not under 700 px: there the panel would hide the bottom of the map.
+  - Under 700 px: "Tap a car for its details." in the bottom left corner of the map, until the first click on a car.
+    Clicks go through it. Bottom left: the zoom buttons are bottom right.
   - Press and release less than 4 px apart (`CLICK_MOVE_PIXELS`) is a click, else a drag of the map.
     Pointer events, not `click`: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
     A double click on a car shows its info and zooms in, as before.
   - Track lines, μ, 1σ and labels have `pointer-events: none`: a click on them reaches the box below.
-  - Closes with ×, Escape, a click on the empty map, and a change of the mode or frame (the boxes there have other ids).
+  - Closes with ×, Escape, a click on the empty map, and a change of the mode or frame (the boxes there have other ids;
+    on wide screens a frame then shows its ego car).
   - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
   - Parked car: size, frames, RMS and largest distance from the mean, the jitter panel (1 m × 1 m, the 0.2 m circle).
   - Ego and moving car: size, frames; at the frame speed, acceleration, yaw rate, distance to the ego car;

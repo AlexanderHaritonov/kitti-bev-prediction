@@ -22,7 +22,13 @@ a { color: #2a78d6; }
 /* only car boxes take clicks: lines and labels on top of a box let the click through */
 #map svg g[id^="line2d"], #map svg g[id^="text_"] { pointer-events: none; }
 #map svg g[id^="car_"] { cursor: pointer; }
-#map svg g.selected path { stroke-width: 3px !important; }  /* the box whose info is shown; matplotlib sets the width inline */
+/* matplotlib sets the box style inline, so !important */
+/* under the mouse: a stronger fill. Not on touch screens: there the hover stays after a tap */
+@media (hover: hover) {
+  #map svg g[id^="car_"]:hover path { fill-opacity: 0.5 !important; }
+}
+/* the box whose info is shown: a stronger fill and a thick outline */
+#map svg g.selected path { fill-opacity: 0.5 !important; stroke-width: 3px !important; }
 
 /* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
 .map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
@@ -53,6 +59,13 @@ a { color: #2a78d6; }
               grid-template-columns: 18px 48px minmax(0, 2fr) minmax(0, 1fr);
               grid-template-rows: minmax(300px, 1fr) 22px; }
 .map-area { grid-row: 1; grid-column: 3; position: relative; }
+/* "Tap a car for its details": only on narrow screens, bottom left (the zoom buttons are bottom right). */
+/* Clicks go through it. map_zoom.js removes it when a car's info opens */
+.tap-hint { display: none; position: absolute; left: 8px; bottom: 8px; z-index: 1; margin: 0; padding: 4px 10px;
+            pointer-events: none; font-size: 13px; color: #fcfcfb; background: rgba(82, 81, 78, 0.85); border-radius: 12px; }
+@media (max-width: 700px) {
+  .tap-hint { display: block; }
+}
 #map { position: relative; height: 100%; }  /* above the grid */
 #map-grid { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
 #y-axis { grid-row: 1; grid-column: 2; width: 100%; height: 100%; }
