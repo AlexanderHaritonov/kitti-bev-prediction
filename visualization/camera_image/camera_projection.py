@@ -83,6 +83,35 @@ def points_in_image(points_world: np.ndarray, T_world_cam2: np.ndarray, camera: 
     return pixels
 
 
+def clip_polygon_to_front(polygon_camera: np.ndarray) -> np.ndarray:
+    """(N, 3) polygon in the camera 2 frame -> (M, 3): its part with z_cam2 >= MIN_DEPTH. M is 0 if all of it is behind.
+    A convex polygon stays convex."""
+    clipped = []
+    corner_count = len(polygon_camera)
+    for index in range(corner_count):
+        current = polygon_camera[index]
+        following = polygon_camera[(index + 1) % corner_count]
+        current_in_front = current[2] >= MIN_DEPTH
+        following_in_front = following[2] >= MIN_DEPTH
+        if current_in_front:
+            clipped.append(current)
+        if current_in_front != following_in_front:
+            # the point of the edge at z_cam2 = MIN_DEPTH
+            share = (MIN_DEPTH - current[2]) / (following[2] - current[2])
+            crossing = current + share * (following - current)
+            crossing[2] = MIN_DEPTH  # exact, against rounding
+            clipped.append(crossing)
+    return np.array(clipped).reshape(-1, 3)
+
+
+def polygon_in_image(polygon_world: np.ndarray, T_world_cam2: np.ndarray, camera: Camera) -> np.ndarray | None:
+    """(N, 3) world polygon -> (M, 2) pixels of its part in front of the camera. None if all of it is behind."""
+    clipped = clip_polygon_to_front(world_to_camera(polygon_world, T_world_cam2))
+    if len(clipped) < 3:
+        return None
+    return camera_to_pixels(clipped, camera)
+
+
 def box_corners_world(position: np.ndarray, yaw: float, length: float, width: float, height: float) -> np.ndarray:
     """(8, 3): corners of a car's box in the world. position: x, y, z of the middle of the box bottom.
 

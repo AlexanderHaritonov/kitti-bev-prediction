@@ -2,30 +2,41 @@
 
 Each car in the image (truncation 0 or 1) as its 3D box: only the edges the box does not hide itself,
 the front face with a thicker line.
+With a predictor: each prediction with sigma as a band on the ground, at the z of the car at t.
+Shape of a step: the car's footprint (yaw at t) widened by the step's 1σ ellipse.
+The band is the union of the convex hulls of each two shapes in a row, the first the footprint at t.
+Violet, half transparent, fainter where a car box is in front of it (x-ray). Parked cars get no band.
 
 draw_camera_frame() takes an axes and a frame, so the video can call it for each frame.
 
 Script: one PNG per frame, a table of the cars in the terminal.
-Output: plots/camera_image_<drive>_frame<F>.png
-Reads raw_data/<drive>/<drive>_sync/image_02/data/<frame>.png, raw_data/<drive>/calib/calib_cam_to_cam.txt, samples/ego_poses.csv, samples/vehicle_poses_world.csv.
+Output: plots/camera_image_<drive>_frame<F>[_<predictor>].png
+Reads raw_data/<drive>/<drive>_sync/image_02/data/<frame>.png, raw_data/<drive>/calib/calib_cam_to_cam.txt, samples/ego_poses.csv, samples/vehicle_poses_world.csv,
+with --predictor also samples/samples_<split>.npz and predictions/<predictor>_<split>.npz.
 """
 import argparse
 import os
 from dataclasses import dataclass
 
+import cv2
 import matplotlib.image
 import numpy as np
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgb
 from matplotlib.figure import Figure
 
 from data_model.camera import Camera
 from data_model.data_classes import EgoPoses, VehicleTrack
 from data_model.drive_split import TEST_DRIVES
 from data_model.poses_io import read_ego_poses, read_vehicle_tracks
+from data_model.predictions_io import load_predictions
+from data_model.samples_io import read_samples
 from visualization.camera_image.camera_projection import (FRONT_EDGES, RAW_DIR, box_corners_in_image,
-                                                          box_corners_world, points_in_image, read_camera,
-                                                          visible_box_edges, world_to_camera)
-from visualization.world_bev.plot_world_bev import car_size, track_colors, tracks_of_drive
+                                                          box_corners_world, points_in_image, polygon_in_image,
+                                                          read_camera, visible_box_edges, world_to_camera)
+from visualization.world_bev.plot_world_bev import (PredictionInWorld, car_size, predictions_in_world,
+                                                     predictions_of_moving_cars, split_of_drive, track_colors,
+                                                     tracks_of_drive)
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PLOTS_DIR = os.path.join(PROJECT_DIR, "plots")
@@ -34,6 +45,10 @@ IN_IMAGE_TRUNCATIONS = [0, 1]  # 2: outside the image, 99: behind it or unclear
 DEFAULT_CAR_HEIGHT = 1.5  # m, box of a track without a size
 PNG_DPI = 100  # the figure has the size of the image: one image pixel is one PNG pixel
 OUTSIDE_LIST_LENGTH = 10  # positions outside the image printed by the drive check
+BAND_COLOR = "#6250d6"  # violet of the world BEV's TRACK_COLORS
+BAND_OPACITY = 0.35
+BAND_HIDDEN_OPACITY = 0.1  # where a car box is in front of the band
+MASK_SHIFT = 4  # polygon corners for OpenCV with 4 fractional bits: 1/16 pixel
 
 # Marks, in points
 BOX_LINE_WIDTH = 1.0
@@ -103,6 +118,98 @@ def is_inside_image(pixel: np.ndarray, camera: Camera) -> bool:
     return bool(0 <= pixel[0] < camera.image_width and 0 <= pixel[1] < camera.image_height)
 
 
+def convex_hull(points: np.ndarray) -> np.ndarray:
+    """(N, 2) points -> (M, 2) corners of their convex hull."""
+    return cv2.convexHull(points.astype(np.float32)).reshape(-1, 2).astype(np.float64)
+
+
+def with_z(xy: np.ndarray, z: float) -> np.ndarray:
+    """(N, 2) x, y -> (N, 3) x, y, z, the same z for all points."""
+    return np.column_stack([xy, np.full(len(xy), z)])
+
+
+def pair_hulls_world(prediction: PredictionInWorld, footprint: np.ndarray) -> list[np.ndarray]:
+    """Convex hulls of each two step shapes in a row, (M, 2) world x, y each. Their union is the band.
+
+    footprint: (4, 2) corners of the car's footprint relative to its position.
+    First shape: the footprint at t. Then per step: the footprint widened by the 1σ ellipse,
+    as the ellipse moved to each footprint corner.
+    """
+    shapes = [prediction.start + footprint]
+    for ellipse in prediction.ellipses:
+        widened = []
+        for corner in footprint:
+            widened.append(ellipse + corner)
+        shapes.append(np.vstack(widened))
+    hulls = []
+    for index in range(len(shapes) - 1):
+        hulls.append(convex_hull(np.vstack([shapes[index], shapes[index + 1]])))
+    return hulls
+
+
+@dataclass
+class BandInImage:
+    """The band of one prediction. Its union is the band."""
+    track_id: int
+    polygons: list[np.ndarray]  # (M, 2) pixels each, convex
+
+
+def bands_in_image(predictions_world: list[PredictionInWorld], tracks: list[VehicleTrack], frame: int,
+                   T_world_cam2: np.ndarray, camera: Camera) -> list[BandInImage]:
+    """The bands of the predictions with sigma, at the z of the car at t (the frame). Parts behind the camera are cut off."""
+    track_by_id = {}
+    for track in tracks:
+        track_by_id[track.track_id] = track
+
+    bands = []
+    for prediction in predictions_world:
+        if prediction.ellipses is None:
+            continue
+        track = track_by_id[prediction.track_id]
+        index = track_index(track, frame)
+        z = float(track.positions[index, 2])
+        length, width = car_size(track)
+        footprint = box_corners_world(np.zeros(3), float(track.yaws[index]), length, width, 0.0)[:4, :2]
+        polygons = []
+        for hull in pair_hulls_world(prediction, footprint):
+            polygon = polygon_in_image(with_z(hull, z), T_world_cam2, camera)
+            if polygon is not None:
+                polygons.append(polygon)
+        bands.append(BandInImage(track_id=prediction.track_id, polygons=polygons))
+    return bands
+
+
+# Masks: OpenCV, one value per image pixel
+
+def coverage_mask(polygons: list[np.ndarray], camera: Camera) -> np.ndarray:
+    """(height, width) share of each pixel inside the union of the convex polygons (pixels), 0..1, smooth edges."""
+    mask = np.zeros((camera.image_height, camera.image_width), np.uint8)
+    for polygon in polygons:
+        # one call per polygon: one call with overlapping polygons leaves holes where they overlap
+        corners = np.round(polygon * 2 ** MASK_SHIFT).astype(np.int32)
+        cv2.fillConvexPoly(mask, corners, 255, lineType=cv2.LINE_AA, shift=MASK_SHIFT)
+    return mask / 255.0
+
+
+def image_with_bands(image: np.ndarray, bands: list[BandInImage], cars: list[CarInImage],
+                     camera: Camera) -> np.ndarray:
+    """The image with each band blended in BAND_COLOR: BAND_OPACITY where the ground is in sight,
+    BAND_HIDDEN_OPACITY inside the outline of a car box (x-ray)."""
+    outlines = []
+    for car in cars:
+        if car.corners is not None:
+            outlines.append(convex_hull(car.corners))
+    cars_mask = coverage_mask(outlines, camera)
+    opacity_in_band = BAND_OPACITY * (1 - cars_mask) + BAND_HIDDEN_OPACITY * cars_mask
+
+    color = np.array(to_rgb(BAND_COLOR))
+    result = image[:, :, :3].astype(np.float64)
+    for band in bands:
+        opacity = (coverage_mask(band.polygons, camera) * opacity_in_band)[:, :, np.newaxis]
+        result = result * (1 - opacity) + color * opacity
+    return result
+
+
 # Drawing: matplotlib, each function takes an axes
 
 def draw_boxes_in_image(axes: Axes, cars: list[CarInImage], colors: dict[int, str]):
@@ -121,16 +228,22 @@ def draw_boxes_in_image(axes: Axes, cars: list[CarInImage], colors: dict[int, st
 
 
 def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack], frame: int,
-                      T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str]):
-    """The camera image of the frame with the boxes of the cars in it. Shows the whole image and nothing outside it.
+                      T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str],
+                      predictions_world: list[PredictionInWorld]):
+    """The camera image of the frame with the bands of the predictions made at the frame, and the boxes of the cars
+    in it on top. Shows the whole image and nothing outside it.
 
     tracks: all tracks of the drive. colors: track_colors() of the world BEV.
+    predictions_world: predictions_in_world() of the world BEV for this frame, empty for none.
     """
     if image.shape[0] != camera.image_height or image.shape[1] != camera.image_width:
         raise ValueError(f"frame {frame}: image is {image.shape[1]}x{image.shape[0]}, "
                          f"calibration says {camera.image_width}x{camera.image_height}")
-    axes.imshow(image)
-    draw_boxes_in_image(axes, cars_in_image(tracks, frame, T_world_cam2, camera), colors)
+    cars = cars_in_image(tracks, frame, T_world_cam2, camera)
+    bands = bands_in_image(predictions_of_moving_cars(predictions_world, tracks), tracks, frame, T_world_cam2,
+                           camera)
+    axes.imshow(image_with_bands(image, bands, cars, camera))
+    draw_boxes_in_image(axes, cars, colors)
     # plot() widens the limits for points outside the image: set them back
     axes.set_xlim(-0.5, camera.image_width - 0.5)
     axes.set_ylim(camera.image_height - 0.5, -0.5)
@@ -138,11 +251,12 @@ def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack],
 
 
 def write_camera_png(png_path: str, image: np.ndarray, tracks: list[VehicleTrack], frame: int,
-                     T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str]):
+                     T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str],
+                     predictions_world: list[PredictionInWorld]):
     """The camera frame as a PNG of the image's size."""
     figure = Figure(figsize=(camera.image_width / PNG_DPI, camera.image_height / PNG_DPI))
     axes = figure.add_axes((0.0, 0.0, 1.0, 1.0))
-    draw_camera_frame(axes, image, tracks, frame, T_world_cam2, camera, colors)
+    draw_camera_frame(axes, image, tracks, frame, T_world_cam2, camera, colors, predictions_world)
     figure.savefig(png_path, dpi=PNG_DPI)
 
 
@@ -185,6 +299,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--drive", default=TEST_DRIVES[0], help=f"drive to plot (default: {TEST_DRIVES[0]})")
     parser.add_argument("--frames", type=int, nargs="+", required=True, help="frames to plot, one PNG each")
+    parser.add_argument("--predictor", default=None,
+                        help="also show the bands of the predictions made at each frame, "
+                             "from predictions/<predictor>_<split>.npz")
     args = parser.parse_args()
 
     tracks = tracks_of_drive(read_vehicle_tracks(), args.drive)
@@ -194,15 +311,32 @@ def main():
     print(f"{args.drive}: camera image {camera.image_width}x{camera.image_height}")
     print_drive_check(tracks, ego_poses, camera)
 
+    samples = None
+    predictions = None
+    if args.predictor is not None:
+        split = split_of_drive(args.drive)
+        samples = read_samples(split)
+        predictions = load_predictions(args.predictor, split, samples.past.shape[0], samples.future.shape[1])
+        if predictions.sigma is None:
+            print(f"{args.predictor} has no sigma: no bands")
+
     os.makedirs(PLOTS_DIR, exist_ok=True)
     for frame in args.frames:
         T_world_cam2 = ego_poses[(args.drive, frame)].T_world_cam2
         cars = cars_in_image(tracks, frame, T_world_cam2, camera)
         print(f"\nframe {frame}: {len(cars)} cars with truncation 0 or 1")
         print_cars_table(cars, camera)
-        png_path = os.path.join(PLOTS_DIR, f"camera_image_{args.drive}_frame{frame}.png")
+        predictions_world = []
+        if samples is not None:
+            predictions_world = predictions_in_world(samples, predictions, args.drive, frame)
+            print(f"{len(predictions_world)} samples with t at this frame")
+
+        name = f"camera_image_{args.drive}_frame{frame}"
+        if args.predictor is not None:
+            name += f"_{args.predictor}"
+        png_path = os.path.join(PLOTS_DIR, name + ".png")
         image = read_camera_image(args.drive, frame)
-        write_camera_png(png_path, image, tracks, frame, T_world_cam2, camera, colors)
+        write_camera_png(png_path, image, tracks, frame, T_world_cam2, camera, colors, predictions_world)
         print(f"wrote {png_path}")
 
 

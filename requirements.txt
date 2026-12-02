@@ -2,3 +2,4 @@ remotezip
 numpy
 matplotlib
 jinja2
+opencv-python
