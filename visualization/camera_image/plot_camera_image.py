@@ -50,7 +50,7 @@ DEFAULT_CAR_HEIGHT = 1.5  # m, box of a track without a size
 PNG_DPI = 100  # the figure has the size of the image: one image pixel is one PNG pixel
 OUTSIDE_LIST_LENGTH = 10  # positions outside the image printed by the drive check
 VOLUME_COLOR = "#6250d6"  # violet of the world BEV's TRACK_COLORS
-VOLUME_OPACITY = 0.2
+VOLUME_OPACITY = 0.33
 VOLUME_HIDDEN_OPACITY = 0.1  # where something nearer covers the volume, and inside the box outline of the car itself
 MASK_SHIFT = 4  # polygon corners for OpenCV with 4 fractional bits: 1/16 pixel
 
