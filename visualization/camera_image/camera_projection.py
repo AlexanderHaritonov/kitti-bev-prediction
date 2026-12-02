@@ -121,11 +121,11 @@ def convex_hull(points: np.ndarray) -> np.ndarray:
 
 
 def prism_outline_in_image(polygon_xy: np.ndarray, z_bottom: float, z_top: float, T_world_cam2: np.ndarray,
-                           camera: Camera) -> np.ndarray | None:
-    """Outline in the image of the upright prism over a convex world polygon (N, 2), from z_bottom to z_top. (M, 2) pixels, convex.
+                           camera: Camera) -> tuple[np.ndarray, float] | None:
+    """The part in front of the camera of the upright prism over a convex world polygon (N, 2), from z_bottom to z_top: its outline in the image, (M, 2) pixels, convex, and its nearest z_cam2 in m.
 
     Corners of that part: the prism corners in front of the camera, and the points where the prism's edges cross z_cam2 = MIN_DEPTH.
-    Its outline is the convex hull of their pixels.
+    Its outline is the convex hull of their pixels. None if that part has fewer than 3 corners.
     """
     corner_count = len(polygon_xy)
     bottom = world_to_camera(np.column_stack([polygon_xy, np.full(corner_count, z_bottom)]), T_world_cam2)
@@ -139,7 +139,7 @@ def prism_outline_in_image(polygon_xy: np.ndarray, z_bottom: float, z_top: float
     points = np.vstack(points)
     if len(points) < 3:
         return None
-    return convex_hull(camera_to_pixels(points, camera))
+    return convex_hull(camera_to_pixels(points, camera)), float(points[:, 2].min())
 
 
 def box_corners_world(position: np.ndarray, yaw: float, length: float, width: float, height: float) -> np.ndarray:

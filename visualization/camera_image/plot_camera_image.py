@@ -5,7 +5,7 @@ Parts of these edges that something nearer covers are left out, see stereo_occlu
 With a predictor: the prediction of each other car with sigma as a swept volume.
 Shape of a step: the car's footprint (yaw at t) widened by the step's 1σ ellipse.
 The volume is the union of the convex hulls of each two shapes in a row, the first the footprint at t, upright from the z of the car at t to the car's height.
-Violet, half transparent, fainter inside the box outline of the car itself or of a car nearer to the camera (x-ray by car order).
+Violet, half transparent, fainter where stereo shows something nearer than the volume and inside the box outline of the car itself.
 The ego car and parked cars get no volume.
 
 draw_camera_frame() takes an axes and a frame, so the video can call it for each frame.
@@ -37,7 +37,7 @@ from visualization.camera_image.camera_projection import (FRONT_EDGES, RAW_DIR, 
                                                           box_corners_world, convex_hull, points_in_image,
                                                           prism_outline_in_image, read_camera, visible_box_edges,
                                                           world_to_camera)
-from visualization.camera_image.stereo_occlusion import uncovered_edge_parts
+from visualization.camera_image.stereo_occlusion import uncovered_edge_parts, uncovered_share
 from visualization.world_bev.plot_world_bev import (PredictionInWorld, car_size, predictions_in_world,
                                                      predictions_of_moving_cars, split_of_drive, track_colors,
                                                      tracks_of_drive)
@@ -51,7 +51,7 @@ PNG_DPI = 100  # the figure has the size of the image: one image pixel is one PN
 OUTSIDE_LIST_LENGTH = 10  # positions outside the image printed by the drive check
 VOLUME_COLOR = "#6250d6"  # violet of the world BEV's TRACK_COLORS
 VOLUME_OPACITY = 0.2
-VOLUME_HIDDEN_OPACITY = 0.1  # inside the box outline of the car itself or of a car nearer to the camera
+VOLUME_HIDDEN_OPACITY = 0.1  # where something nearer covers the volume, and inside the box outline of the car itself
 MASK_SHIFT = 4  # polygon corners for OpenCV with 4 fractional bits: 1/16 pixel
 
 # Marks, in points
@@ -152,8 +152,8 @@ def pair_hulls_world(prediction: PredictionInWorld, footprint: np.ndarray) -> li
 class VolumeInImage:
     """The swept volume of one prediction in the image."""
     track_id: int
-    depth: float  # m, z_cam2 of the car at t
     outlines: list[np.ndarray]  # (M, 2) pixels each, convex. Their union is the volume
+    nearest_depths: list[float]  # m, one per outline: nearest z_cam2 of its prism's part in front of the camera
 
 
 def swept_volumes_in_image(predictions_world: list[PredictionInWorld], tracks: list[VehicleTrack], frame: int,
@@ -175,13 +175,15 @@ def swept_volumes_in_image(predictions_world: list[PredictionInWorld], tracks: l
         length, width = car_size(track)
         footprint = box_corners_world(np.zeros(3), float(track.yaws[index]), length, width, 0.0)[:4, :2]
         outlines = []
+        nearest_depths = []
         for hull in pair_hulls_world(prediction, footprint):
-            outline = prism_outline_in_image(hull, float(position[2]), float(position[2]) + car_height(track),
-                                             T_world_cam2, camera)
-            if outline is not None:
+            prism = prism_outline_in_image(hull, float(position[2]), float(position[2]) + car_height(track),
+                                           T_world_cam2, camera)
+            if prism is not None:
+                outline, nearest_depth = prism
                 outlines.append(outline)
-        depth = float(world_to_camera(position[np.newaxis], T_world_cam2)[0, 2])
-        volumes.append(VolumeInImage(track_id=track.track_id, depth=depth, outlines=outlines))
+                nearest_depths.append(nearest_depth)
+        volumes.append(VolumeInImage(track_id=track.track_id, outlines=outlines, nearest_depths=nearest_depths))
     return volumes
 
 
@@ -197,22 +199,27 @@ def coverage_mask(polygons: list[np.ndarray], camera: Camera) -> np.ndarray:
     return mask / 255.0
 
 
-def image_with_volumes(image: np.ndarray, volumes: list[VolumeInImage], cars: list[CarInImage],
-                       camera: Camera) -> np.ndarray:
-    """The image with each volume blended in VOLUME_COLOR: VOLUME_OPACITY, and VOLUME_HIDDEN_OPACITY inside
-    the box outline of the volume's own car or of a car nearer to the camera (x-ray by car order)."""
+def image_with_volumes(image: np.ndarray, volumes: list[VolumeInImage], cars: list[CarInImage], camera: Camera,
+                       disparity_map: np.ndarray | None) -> np.ndarray:
+    """The image with each volume blended in VOLUME_COLOR: VOLUME_OPACITY where it is visible, VOLUME_HIDDEN_OPACITY in the rest of it.
+    Visible: inside a prism outline where stereo shows nothing nearer than that prism (uncovered_share()), and outside the box outline of the volume's own car.
+    disparity_map None: only the own car's box outline is hidden."""
     color = np.array(to_rgb(VOLUME_COLOR))
     result = image[:, :, :3].astype(np.float64)
     for volume in volumes:
-        front_outlines = []
+        visible = np.zeros((camera.image_height, camera.image_width))
+        for outline, nearest_depth in zip(volume.outlines, volume.nearest_depths):
+            prism_visible = coverage_mask([outline], camera)
+            if disparity_map is not None:
+                prism_visible = uncovered_share(prism_visible, nearest_depth, camera, disparity_map)
+            visible = np.maximum(visible, prism_visible)
+        own_car_outlines = []
         for car in cars:
-            if car.corners is None:
-                continue
-            if car.track.track_id == volume.track_id or car.depth < volume.depth:
-                front_outlines.append(convex_hull(car.corners))
-        cars_mask = coverage_mask(front_outlines, camera)
-        volume_mask = coverage_mask(volume.outlines, camera)
-        opacity = volume_mask * (VOLUME_OPACITY * (1 - cars_mask) + VOLUME_HIDDEN_OPACITY * cars_mask)
+            if car.track.track_id == volume.track_id and car.corners is not None:
+                own_car_outlines.append(convex_hull(car.corners))
+        visible = visible * (1 - coverage_mask(own_car_outlines, camera))
+        hidden = np.maximum(coverage_mask(volume.outlines, camera) - visible, 0.0)
+        opacity = VOLUME_OPACITY * visible + VOLUME_HIDDEN_OPACITY * hidden
         opacity = opacity[:, :, np.newaxis]
         result = result * (1 - opacity) + color * opacity
     return result
@@ -249,7 +256,7 @@ def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack],
 
     tracks: all tracks of the drive. colors: track_colors() of the world BEV.
     predictions_world: predictions_in_world() of the world BEV for this frame, empty for none.
-    disparity_map: read_disparity() of the frame, None to draw the whole visible edges.
+    disparity_map: read_disparity() of the frame. None: whole visible edges, and the volumes hidden only inside their own car's box outline.
     """
     if image.shape[0] != camera.image_height or image.shape[1] != camera.image_width:
         raise ValueError(f"frame {frame}: image is {image.shape[1]}x{image.shape[0]}, "
@@ -260,7 +267,7 @@ def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack],
     cars = cars_in_image(tracks, frame, T_world_cam2, camera)
     volumes = swept_volumes_in_image(predictions_of_moving_cars(predictions_world, tracks), tracks, frame,
                                      T_world_cam2, camera)
-    axes.imshow(image_with_volumes(image, volumes, cars, camera))
+    axes.imshow(image_with_volumes(image, volumes, cars, camera, disparity_map))
     draw_boxes_in_image(axes, cars, colors, camera, disparity_map)
     # plot() widens the limits for points outside the image: set them back
     axes.set_xlim(-0.5, camera.image_width - 0.5)

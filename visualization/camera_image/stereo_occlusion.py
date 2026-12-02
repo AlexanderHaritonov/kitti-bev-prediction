@@ -1,6 +1,7 @@
 """Parts of the camera image that something nearer covers, from the stereo disparity of the frame (read_disparity()).
 
 A point of a box edge is covered where the stereo disparity is larger than the edge's + OCCLUSION_MARGIN.
+A pixel of a swept volume's prism is covered where the stereo disparity is larger than that of the prism's nearest point + OCCLUSION_MARGIN.
 Points outside the image or without stereo disparity are not covered.
 """
 import math
@@ -77,3 +78,10 @@ def uncovered_edge_parts(first_pixel: np.ndarray, second_pixel: np.ndarray, firs
         if not value:
             parts.append(pixels[start:end])
     return parts
+
+
+def uncovered_share(mask: np.ndarray, nearest_depth: float, camera: Camera, disparity_map: np.ndarray) -> np.ndarray:
+    """The mask of a prism, (height, width) share 0..1 of each pixel, set to 0 where something is nearer than the prism's nearest point (nearest_depth, z_cam2 in m)."""
+    fx_baseline = camera.K[0, 0] * camera.baseline
+    covered = disparity_map > fx_baseline / nearest_depth + OCCLUSION_MARGIN
+    return mask * ~covered
