@@ -87,7 +87,8 @@ def track_part(track: VehicleTrack, start: int, end: int) -> VehicleTrack:
                         times=track.times[start:end],
                         positions=track.positions[start:end],
                         yaws=track.yaws[start:end],
-                        truncations=track.truncations[start:end])
+                        truncations=track.truncations[start:end],
+                        occlusions=track.occlusions[start:end])
 
 
 def split_at_label_errors(tracks: list[VehicleTrack]) -> list[VehicleTrack]:

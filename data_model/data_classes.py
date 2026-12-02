@@ -35,6 +35,7 @@ class VehicleTrack:
     positions: np.ndarray  # (N, 3) x, y, z in the world, metres
     yaws: np.ndarray  # (N,) radians, counter-clockwise from East, unwrapped
     truncations: np.ndarray  # (N,) int, 0 and 1 mean in the image
+    occlusions: np.ndarray  # (N,) int, 0 visible, 1 partly covered, 2 fully covered, -1 not set (and the ego car)
 
 
 @dataclass

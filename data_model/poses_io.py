@@ -42,7 +42,8 @@ def read_ego_poses(filepath: str = EGO_POSES_PATH) -> EgoPoses:
 def read_vehicle_tracks(filepath: str = VEHICLE_POSES_WORLD_PATH) -> list[VehicleTrack]:
     """All tracks of vehicle_poses_world.csv, sorted by drive and track_id.
 
-    Reads only the contract columns: drive, track_id, object_type, frame, time, x, y, z, yaw, truncation, and l, w, h for the size.
+    Reads only the contract columns: drive, track_id, object_type, frame, time, x, y, z, yaw, truncation, and l, w, h for the size,
+    occlusion for the stereo check.
     """
     rows_by_track = {}  # (drive, track_id) -> rows of the track
     with open(filepath, newline="") as f:
@@ -62,6 +63,7 @@ def read_vehicle_tracks(filepath: str = VEHICLE_POSES_WORLD_PATH) -> list[Vehicl
         positions = []
         yaws = []
         truncations = []
+        occlusions = []
         for row in rows:
             if row["object_type"] != rows[0]["object_type"]:
                 raise ValueError(f"{drive} track {track_id}: object_type changes inside the track")
@@ -72,6 +74,10 @@ def read_vehicle_tracks(filepath: str = VEHICLE_POSES_WORLD_PATH) -> list[Vehicl
             positions.append([float(row["x"]), float(row["y"]), float(row["z"])])
             yaws.append(float(row["yaw"]))
             truncations.append(int(row["truncation"]))
+            if row["occlusion"] == "":  # ego car
+                occlusions.append(-1)
+            else:
+                occlusions.append(int(row["occlusion"]))
 
         for frame_index in range(1, len(frames)):
             if frames[frame_index] != frames[frame_index - 1] + 1:
@@ -96,5 +102,6 @@ def read_vehicle_tracks(filepath: str = VEHICLE_POSES_WORLD_PATH) -> list[Vehicl
                                    times=np.array(times),
                                    positions=np.array(positions),
                                    yaws=np.array(yaws),
-                                   truncations=np.array(truncations)))
+                                   truncations=np.array(truncations),
+                                   occlusions=np.array(occlusions)))
     return tracks
