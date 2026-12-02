@@ -1,6 +1,6 @@
 """Download what the project needs from KITTI raw, for every drive that has tracklets:
-tracklets, calib, OXTS and image_02 frames. Only these files are pulled out of the
-multi-GB *_sync.zip archives (remotezip, HTTP range requests). Reruns resume.
+tracklets, calib, OXTS and image_02 frames, with --right-images also image_03 frames (stereo).
+Only these files are pulled out of the multi-GB *_sync.zip archives (remotezip, HTTP range requests). Reruns resume.
 
 Same layout as kitty_data/, but with the full drive name as folder (drive numbers repeat across dates):
 
@@ -9,6 +9,7 @@ Output: raw_data/2011_09_26_drive_0001/
         tracklet_labels.xml
         2011_09_26_drive_0001_sync/
             image_02/{data/*.png, timestamps.txt}
+            image_03/{data/*.png, timestamps.txt}    with --right-images
             oxts/{data/*.txt, dataformat.txt, timestamps.txt}
 """
 import argparse
@@ -55,10 +56,15 @@ def target_path(name, folders):
     return None
 
 
-def fetch_drive(drive, out_dir, with_images, dry_run):
+def fetch_drive(drive, out_dir, with_images, with_right_images, dry_run):
     """Fetch one drive's missing files. Returns (files, bytes) fetched, or to be fetched in a dry run."""
     print(f"{drive}: {'checking' if dry_run else 'downloading'}...", flush=True)
-    folders = ("oxts/", "image_02/") if with_images else ("oxts/",)
+    folders = ["oxts/"]
+    if with_images:
+        folders.append("image_02/")
+    if with_right_images:
+        folders.append("image_03/")
+    folders = tuple(folders)  # str.startswith() takes a tuple
     urls = [f"{RAW_URL}{drive[:10]}_calib.zip",
             f"{RAW_URL}{drive}/{drive}_tracklets.zip",
             f"{RAW_URL}{drive}/{drive}_sync.zip"]
@@ -85,6 +91,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", default=RAW_DIR, help="target folder (default: raw_data in the project root)")
     parser.add_argument("--no-images", action="store_true", help="skip image_02: tracklets, calib and OXTS only")
+    parser.add_argument("--right-images", action="store_true", help="also image_03, the right camera, for stereo")
     parser.add_argument("--drives", nargs="+", help="only these drives, e.g. 2011_09_26_drive_0001")
     parser.add_argument("--workers", type=int, default=4, help="drives fetched in parallel")
     parser.add_argument("--dry-run", action="store_true", help="only report what would be downloaded")
@@ -98,7 +105,7 @@ def main():
     total_files = total_size = 0
     failed = []
     with ThreadPoolExecutor(args.workers) as pool:
-        futures = {pool.submit(fetch_drive, d, args.out, not args.no_images, args.dry_run): d for d in drives}
+        futures = {pool.submit(fetch_drive, d, args.out, not args.no_images, args.right_images, args.dry_run): d for d in drives}
         for done, future in enumerate(as_completed(futures), 1):
             drive = futures[future]
             left = len(drives) - done
