@@ -6,4 +6,5 @@ samples/
 predictions/
 plots/
 site/
+disparity/
 .vscode/
