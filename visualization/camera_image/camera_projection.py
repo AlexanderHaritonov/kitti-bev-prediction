@@ -13,6 +13,7 @@ The label boxes stood upright in the Velodyne frame, so the ego car's roll and p
 import math
 import os
 
+import cv2
 import numpy as np
 
 from data_model.camera import Camera
@@ -83,6 +84,15 @@ def points_in_image(points_world: np.ndarray, T_world_cam2: np.ndarray, camera: 
     return pixels
 
 
+def front_plane_crossing(first: np.ndarray, second: np.ndarray) -> np.ndarray:
+    """(3,) point of the segment first-second (camera 2 frame) at z_cam2 = MIN_DEPTH.
+    One end must be in front of the camera, the other not."""
+    share = (MIN_DEPTH - first[2]) / (second[2] - first[2])
+    crossing = first + share * (second - first)
+    crossing[2] = MIN_DEPTH  # exact, against rounding
+    return crossing
+
+
 def clip_polygon_to_front(polygon_camera: np.ndarray) -> np.ndarray:
     """(N, 3) polygon in the camera 2 frame -> (M, 3): its part with z_cam2 >= MIN_DEPTH. M is 0 if all of it is behind.
     A convex polygon stays convex."""
@@ -96,20 +106,35 @@ def clip_polygon_to_front(polygon_camera: np.ndarray) -> np.ndarray:
         if current_in_front:
             clipped.append(current)
         if current_in_front != following_in_front:
-            # the point of the edge at z_cam2 = MIN_DEPTH
-            share = (MIN_DEPTH - current[2]) / (following[2] - current[2])
-            crossing = current + share * (following - current)
-            crossing[2] = MIN_DEPTH  # exact, against rounding
-            clipped.append(crossing)
+            clipped.append(front_plane_crossing(current, following))
     return np.array(clipped).reshape(-1, 3)
 
 
-def polygon_in_image(polygon_world: np.ndarray, T_world_cam2: np.ndarray, camera: Camera) -> np.ndarray | None:
-    """(N, 3) world polygon -> (M, 2) pixels of its part in front of the camera. None if all of it is behind."""
-    clipped = clip_polygon_to_front(world_to_camera(polygon_world, T_world_cam2))
-    if len(clipped) < 3:
+def convex_hull(points: np.ndarray) -> np.ndarray:
+    """(N, 2) points -> (M, 2) corners of their convex hull."""
+    return cv2.convexHull(points.astype(np.float32)).reshape(-1, 2).astype(np.float64)
+
+
+def prism_outline_in_image(polygon_xy: np.ndarray, z_bottom: float, z_top: float, T_world_cam2: np.ndarray,
+                           camera: Camera) -> np.ndarray | None:
+    """Outline in the image of the upright prism over a convex world polygon (N, 2), from z_bottom to z_top. (M, 2) pixels, convex.
+
+    Corners of that part: the prism corners in front of the camera, and the points where the prism's edges cross z_cam2 = MIN_DEPTH.
+    Its outline is the convex hull of their pixels.
+    """
+    corner_count = len(polygon_xy)
+    bottom = world_to_camera(np.column_stack([polygon_xy, np.full(corner_count, z_bottom)]), T_world_cam2)
+    top = world_to_camera(np.column_stack([polygon_xy, np.full(corner_count, z_top)]), T_world_cam2)
+    points = [clip_polygon_to_front(bottom), clip_polygon_to_front(top)]
+    for index in range(corner_count):
+        bottom_in_front = bottom[index, 2] >= MIN_DEPTH
+        top_in_front = top[index, 2] >= MIN_DEPTH
+        if bottom_in_front != top_in_front:
+            points.append(front_plane_crossing(bottom[index], top[index])[np.newaxis])
+    points = np.vstack(points)
+    if len(points) < 3:
         return None
-    return camera_to_pixels(clipped, camera)
+    return convex_hull(camera_to_pixels(points, camera))
 
 
 def box_corners_world(position: np.ndarray, yaw: float, length: float, width: float, height: float) -> np.ndarray:
