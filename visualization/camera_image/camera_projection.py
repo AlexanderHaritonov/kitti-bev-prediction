@@ -48,11 +48,16 @@ FRONT_EDGES = [(0, 1), (4, 5), (0, 4), (1, 5)]  # same order of corners as in BO
 
 
 def read_camera(drive: str, raw_dir: str = RAW_DIR) -> Camera:
-    """K and the image size from raw_data/<drive>/calib/calib_cam_to_cam.txt."""
+    """K, the image size and the stereo baseline from raw_data/<drive>/calib/calib_cam_to_cam.txt.
+    Baseline as in DataLoader._get_fx_and_baseline() of mono_vs_stereo_vs_lidar/data_loading.py."""
     cam_to_cam = parse_cam_to_cam_calibration(os.path.join(raw_dir, drive, "calib", "calib_cam_to_cam.txt"))
-    return Camera(K=cam_to_cam.P_rect_02[:, :3],
+    K = cam_to_cam.P_rect_02[:, :3]
+    fx = K[0, 0]
+    baseline = (cam_to_cam.P_rect_02[0, 3] - cam_to_cam.P_rect_03[0, 3]) / fx
+    return Camera(K=K,
                   image_width=int(cam_to_cam.S_rect_02[0]),
-                  image_height=int(cam_to_cam.S_rect_02[1]))
+                  image_height=int(cam_to_cam.S_rect_02[1]),
+                  baseline=float(baseline))
 
 
 def world_to_camera(points_world: np.ndarray, T_world_cam2: np.ndarray) -> np.ndarray:
