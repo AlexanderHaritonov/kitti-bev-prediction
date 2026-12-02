@@ -1,7 +1,7 @@
 """Camera image of one frame, with the cars in it drawn on top.
 
-Each car in the image (truncation 0 or 1) as its 3D box: only the edges the box does not hide itself,
-the front face with a thicker line.
+Each car in the image (truncation 0 or 1) as its 3D box: only the edges the box does not hide itself, the front face with a thicker line.
+Parts of these edges that something nearer covers are left out, see stereo_occlusion.py.
 With a predictor: the prediction of each other car with sigma as a swept volume.
 Shape of a step: the car's footprint (yaw at t) widened by the step's 1σ ellipse.
 The volume is the union of the convex hulls of each two shapes in a row, the first the footprint at t, upright from the z of the car at t to the car's height.
@@ -13,7 +13,7 @@ draw_camera_frame() takes an axes and a frame, so the video can call it for each
 Script: one PNG per frame, a table of the cars in the terminal.
 Output: plots/camera_image_<drive>_frame<F>[_<predictor>].png
 Reads raw_data/<drive>/<drive>_sync/image_02/data/<frame>.png, raw_data/<drive>/calib/calib_cam_to_cam.txt, samples/ego_poses.csv, samples/vehicle_poses_world.csv,
-with --predictor also samples/samples_<split>.npz and predictions/<predictor>_<split>.npz.
+disparity/<drive>/<frame>.png if it exists, with --predictor also samples/samples_<split>.npz and predictions/<predictor>_<split>.npz.
 """
 import argparse
 import os
@@ -28,6 +28,7 @@ from matplotlib.figure import Figure
 
 from data_model.camera import Camera
 from data_model.data_classes import EgoPoses, VehicleTrack
+from data_model.disparity_io import disparity_path, read_disparity
 from data_model.drive_split import TEST_DRIVES
 from data_model.poses_io import read_ego_poses, read_vehicle_tracks
 from data_model.predictions_io import load_predictions
@@ -36,6 +37,7 @@ from visualization.camera_image.camera_projection import (FRONT_EDGES, RAW_DIR, 
                                                           box_corners_world, convex_hull, points_in_image,
                                                           prism_outline_in_image, read_camera, visible_box_edges,
                                                           world_to_camera)
+from visualization.camera_image.stereo_occlusion import uncovered_edge_parts
 from visualization.world_bev.plot_world_bev import (PredictionInWorld, car_size, predictions_in_world,
                                                      predictions_of_moving_cars, split_of_drive, track_colors,
                                                      tracks_of_drive)
@@ -87,6 +89,7 @@ class CarInImage:
     track: VehicleTrack
     index: int  # of the frame in the track
     corners: np.ndarray | None  # (8, 2) pixels, order of box_corners_world(). None: a corner is behind the camera
+    corner_depths: np.ndarray | None  # (8,) m, z_cam2 of the corners. None like corners
     visible_edges: list[tuple[int, int]]  # edges the box does not hide itself, as corner indices
     bottom_middle: np.ndarray  # (2,) pixel of the track position. NaN if behind the camera
     depth: float  # m, z of the track position in the camera 2 frame
@@ -105,10 +108,15 @@ def cars_in_image(tracks: list[VehicleTrack], frame: int, T_world_cam2: np.ndarr
         position = track.positions[index]
         length, width = car_size(track)
         corners_world = box_corners_world(position, float(track.yaws[index]), length, width, car_height(track))
+        corners = box_corners_in_image(corners_world, T_world_cam2, camera)
+        corner_depths = None
+        if corners is not None:
+            corner_depths = world_to_camera(corners_world, T_world_cam2)[:, 2]
         position_camera = world_to_camera(position[np.newaxis], T_world_cam2)[0]
         cars.append(CarInImage(track=track,
                                index=index,
-                               corners=box_corners_in_image(corners_world, T_world_cam2, camera),
+                               corners=corners,
+                               corner_depths=corner_depths,
                                visible_edges=visible_box_edges(corners_world, T_world_cam2),
                                bottom_middle=points_in_image(position[np.newaxis], T_world_cam2, camera)[0],
                                depth=float(position_camera[2])))
@@ -118,6 +126,7 @@ def cars_in_image(tracks: list[VehicleTrack], frame: int, T_world_cam2: np.ndarr
 def is_inside_image(pixel: np.ndarray, camera: Camera) -> bool:
     """False for NaN."""
     return bool(0 <= pixel[0] < camera.image_width and 0 <= pixel[1] < camera.image_height)
+
 
 
 def pair_hulls_world(prediction: PredictionInWorld, footprint: np.ndarray) -> list[np.ndarray]:
@@ -211,9 +220,10 @@ def image_with_volumes(image: np.ndarray, volumes: list[VolumeInImage], cars: li
 
 # Drawing: matplotlib, each function takes an axes
 
-def draw_boxes_in_image(axes: Axes, cars: list[CarInImage], colors: dict[int, str]):
-    """Each car's 3D box: only its visible edges, those of the front face thicker.
-    No box if a corner is behind the camera."""
+def draw_boxes_in_image(axes: Axes, cars: list[CarInImage], colors: dict[int, str], camera: Camera,
+                        disparity_map: np.ndarray | None):
+    """Each car's 3D box: only the uncovered parts of its visible edges, those of the front face thicker.
+    No box if a corner is behind the camera. disparity_map None: the whole visible edges."""
     for car in cars:
         if car.corners is None:
             continue
@@ -222,27 +232,36 @@ def draw_boxes_in_image(axes: Axes, cars: list[CarInImage], colors: dict[int, st
             line_width = BOX_LINE_WIDTH
             if (first, second) in FRONT_EDGES:
                 line_width = BOX_FRONT_LINE_WIDTH
-            axes.plot(car.corners[[first, second], 0], car.corners[[first, second], 1], color=color,
-                      linewidth=line_width)
+            if disparity_map is None:
+                parts = [car.corners[[first, second]]]
+            else:
+                parts = uncovered_edge_parts(car.corners[first], car.corners[second], float(car.corner_depths[first]),
+                                             float(car.corner_depths[second]), camera, disparity_map)
+            for part in parts:
+                axes.plot(part[:, 0], part[:, 1], color=color, linewidth=line_width)
 
 
 def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack], frame: int,
                       T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str],
-                      predictions_world: list[PredictionInWorld]):
+                      predictions_world: list[PredictionInWorld], disparity_map: np.ndarray | None):
     """The camera image of the frame with the swept volumes of the predictions made at the frame, and the boxes of
     the cars in it on top. Shows the whole image and nothing outside it.
 
     tracks: all tracks of the drive. colors: track_colors() of the world BEV.
     predictions_world: predictions_in_world() of the world BEV for this frame, empty for none.
+    disparity_map: read_disparity() of the frame, None to draw the whole visible edges.
     """
     if image.shape[0] != camera.image_height or image.shape[1] != camera.image_width:
         raise ValueError(f"frame {frame}: image is {image.shape[1]}x{image.shape[0]}, "
                          f"calibration says {camera.image_width}x{camera.image_height}")
+    if disparity_map is not None and disparity_map.shape != image.shape[:2]:
+        raise ValueError(f"frame {frame}: disparity map is {disparity_map.shape[1]}x{disparity_map.shape[0]}, "
+                         f"image is {image.shape[1]}x{image.shape[0]}")
     cars = cars_in_image(tracks, frame, T_world_cam2, camera)
     volumes = swept_volumes_in_image(predictions_of_moving_cars(predictions_world, tracks), tracks, frame,
                                      T_world_cam2, camera)
     axes.imshow(image_with_volumes(image, volumes, cars, camera))
-    draw_boxes_in_image(axes, cars, colors)
+    draw_boxes_in_image(axes, cars, colors, camera, disparity_map)
     # plot() widens the limits for points outside the image: set them back
     axes.set_xlim(-0.5, camera.image_width - 0.5)
     axes.set_ylim(camera.image_height - 0.5, -0.5)
@@ -251,11 +270,11 @@ def draw_camera_frame(axes: Axes, image: np.ndarray, tracks: list[VehicleTrack],
 
 def write_camera_png(png_path: str, image: np.ndarray, tracks: list[VehicleTrack], frame: int,
                      T_world_cam2: np.ndarray, camera: Camera, colors: dict[int, str],
-                     predictions_world: list[PredictionInWorld]):
+                     predictions_world: list[PredictionInWorld], disparity_map: np.ndarray | None):
     """The camera frame as a PNG of the image's size."""
     figure = Figure(figsize=(camera.image_width / PNG_DPI, camera.image_height / PNG_DPI))
     axes = figure.add_axes((0.0, 0.0, 1.0, 1.0))
-    draw_camera_frame(axes, image, tracks, frame, T_world_cam2, camera, colors, predictions_world)
+    draw_camera_frame(axes, image, tracks, frame, T_world_cam2, camera, colors, predictions_world, disparity_map)
     figure.savefig(png_path, dpi=PNG_DPI)
 
 
@@ -335,7 +354,13 @@ def main():
             name += f"_{args.predictor}"
         png_path = os.path.join(PLOTS_DIR, name + ".png")
         image = read_camera_image(args.drive, frame)
-        write_camera_png(png_path, image, tracks, frame, T_world_cam2, camera, colors, predictions_world)
+        disparity_map = None
+        if os.path.exists(disparity_path(args.drive, frame)):
+            disparity_map = read_disparity(args.drive, frame)
+        else:
+            print(f"no {disparity_path(args.drive, frame)}: whole visible edges drawn")
+        write_camera_png(png_path, image, tracks, frame, T_world_cam2, camera, colors, predictions_world,
+                         disparity_map)
         print(f"wrote {png_path}")
 
 
