@@ -42,6 +42,7 @@ WINDOW_SIDE = 35.0  # to the left and to the right
 GRID_STEP = 10.0  # m
 FIELD_OF_VIEW_LENGTH = 100.0  # m, longer than the distance to the window's far corners
 FIELD_OF_VIEW_COLOR = "#f6f5f1"  # lighter than SURFACE_COLOR
+ARROW_SPACING = 10.0  # m along a track between two direction arrows
 
 FIGURE_WIDTH = 7.0  # inches
 FIGURE_HEIGHT = 8.0  # inches
@@ -176,7 +177,7 @@ def draw_ego_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, T_world_c
     field_of_view = field_of_view_on_screen(T_world_cam2, camera, anchor_pose)
     # zorder under the grid (0.5 with set_axisbelow)
     axes.add_patch(Polygon(field_of_view, closed=True, facecolor=FIELD_OF_VIEW_COLOR, edgecolor="none", zorder=0.1))
-    draw_frame_view(axes, screen_tracks, frame, colors, with_ego_label=False)
+    draw_frame_view(axes, screen_tracks, frame, colors, with_ego_label=False, arrow_spacing=ARROW_SPACING)
     draw_predictions(axes, screen_predictions, colors)
     length, width = car_size(ego_track)
     draw_ego_label(axes, np.array([width / 2, length / 2]))  # front right corner of the ego box

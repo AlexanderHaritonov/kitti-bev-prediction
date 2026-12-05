@@ -29,6 +29,13 @@ All in `visualization/world_bev/`. Run from the project folder:
   `draw_tracks_at_frame`: each track up to the frame with dots, after it the line only, without dots, so μ shows on it.
   No track ids on the map: only the ego track has a label, "ego", at its end (`draw_ego_label`).
   Mean yaw: mean of the directions; over all 725 parked tracks no yaw is more than 14° from it.
+- Direction arrows on the ego and moving tracks, both views (`draw_direction_arrows`): an arrowhead 9 px with a 0.8 px edge, on top of all tracks.
+  On the dots white with an edge in the track's color, on the line after the frame in the track's color with a white edge.
+  `direction_arrows(xy, spacing)`: one every `spacing` m along the track, the first at half of it. The direction is the step, not the yaw.
+  Steps under 0.1 m (`STANDING_STEP`) do not count, so a standing car gets no arrows.
+  `direction_arrow_spacing(tracks)`: 1 inch (`DIRECTION_ARROW_GAP`) on the 8-inch map of the whole drive; drive 0011: 14.7 m.
+  The ego BEV (`plot_ego_bev.py`) uses 10 m. Thumbnails have no arrows: their lines are too thin.
+  Each arrow is a group with the id `arrow_drive_<key>_<n>` or `arrow_frame_<frame>_<key>_<n>`, so JS can tell them from the track dots.
 - Predictions: `draw_predictions` draws all 1σ ellipses first, then μ on top, dashed, with a white dot at the last step,
   then on top of all a dark dot at the true position of the last step (the true end dot). No true future line: the track after the frame shows it.
   Parked cars have no prediction and no true end dot on the map (`predictions_of_moving_cars`), only their box,
@@ -59,6 +66,7 @@ All in `visualization/world_bev/`. Run from the project folder:
 | moving | `TRACK_COLORS` in turn, by track id: blue, orange, aqua, green, violet, red |
 | car at the frame, its track after the frame, μ, 1σ | the car's track color |
 | μ end dot | white, edge in the car's track color |
+| direction arrow | on the dots white, edge in the track color; after the frame the track color, white edge |
 | true end dot | dark gray `#52514e` |
 | grid | `#d5d3cc` |
 | predictors in the error chart | `CHART_COLORS` in the order of `--predictors`: dark gray, blue, orange, aqua |
@@ -85,7 +93,7 @@ All in `visualization/world_bev/`. Run from the project folder:
   at their size on the map (`LEGEND_SCALE` 1):
   `legend_ego()`, `legend_moving()`, `legend_future_track()`, `legend_mu()`, `legend_true_end()`, `legend_sigma()`.
   `drive_legend_entries()`: ego, moving. `frame_legend_entries(with_sigma, output_steps, seconds_per_step)`: also the track after the frame (black line, no dots),
-  "predicted μ, up to 15 frames ahead" (dashed line and white dot), "true position 15 frames ahead" (dark dot), 1σ.
+  "predicted μ, 15 frames ahead" (dashed line and white dot), "true position 15 frames ahead" (dark dot), 1σ.
   The 15 frames and 1.55 s (in the tooltips) come from the samples. μ and 1σ without the predictor's name: the selector shows it.
   1σ has the class `sigma-entry`; it is hidden while a predictor without σ (`predictors_without_sigma()`) is selected.
   - Pieces: `swatch_line()`, `swatch_dot()`, `swatch_ellipse()`. The macros in `legend.html` draw them.
@@ -126,6 +134,9 @@ site/world_bev/thumbnails/drive_<number>.png
   and on every zoom, JS scales the dot shapes (in `<defs>`, used by every dot) by 1 / real zoom (screen px per SVG unit).
   The μ end dots and the true end dots are the only dots in the `axes_predictions_*` groups: JS scales them by 1 / real zoom only,
   so they stay 7 px. The dashes of μ keep their length on screen too (`vector-effect: non-scaling-stroke`).
+  The direction arrows (`arrow_*` groups, one shape each) by `ARROW_SCALE` (1.5) / real zoom only, so they stay 13.5 px and do not shrink with the dots.
+  On the site they are 1.5 × their size in the SVG (9 px): 9 px was too small there.
+  Their gap is in metres, so it grows on screen when zooming in.
   The track dots, in `axes_drive` and `axes_frame_*`, also get the dot size below.
   A CSS transform on those shapes did not reach the dots in Chrome; the `transform` attribute does.
   Dot size on screen: half the on-screen distance between two dots, between 3 px (`SMALLEST_DOT_PIXELS`) and `TRACK_DOT_SIZE` (6 px).
@@ -178,7 +189,7 @@ site/world_bev/thumbnails/drive_<number>.png
   - Press and release less than 4 px apart (`CLICK_MOVE_PIXELS`) is a click, else a drag of the map.
     Pointer events, not `click`: svg-pan-zoom calls preventDefault on touchstart, so a touch gives no click.
     A double click on a car shows its info and zooms in, as before.
-  - Track lines, μ, 1σ and labels have `pointer-events: none`: a click on them reaches the box below.
+  - Track lines, μ, 1σ, direction arrows and labels have `pointer-events: none`: a click on them reaches the box below.
   - Closes with ×, Escape, a click on the empty map, and a change of the mode or frame (the boxes there have other ids;
     on wide screens a frame then shows its ego car).
   - Titles without the track id: "Parked car", "Moving van", "Ego car" (type in small letters).
@@ -275,3 +286,13 @@ site/world_bev/thumbnails/drive_<number>.png
 6. μ dashed: predicted, while the solid track after the frame is measured. The true end dot 7 px, as the μ end dot:
    on a perfect prediction the dark dot covers the white one, only a thin rim in the car's color shows.
 7. The track after the frame at full opacity, μ 2 px as the tracks. The dashes stay 6 px with 3 px gaps.
+
+## Decisions (2026-12-05)
+
+1. Arrows on the tracks show the direction of travel, in all views. Three mock-ups on frame 150 of drive 0011:
+   a white ">" on the dots (easy to see zoomed out), filled arrowheads in the track color with a white edge (cleaner zoomed in),
+   and a mix of both. The mix won: white arrowheads on the dots, arrowheads in the track color on the line after the frame.
+   A ">" inside the 2 px track would be too small, so the arrows are 1.5 × the dots, on top.
+2. The gap is in metres along the track, not in frames, so slow and fast cars get the same gap. No legend entry.
+3. On the site the arrows are 13.5 px, 1.5 × the 9 px of the plots: 9 px was too small there. Only JS scales them, the SVG keeps 9.
+4. Legend "predicted μ, 15 frames ahead", no more "up to". The tooltip still says μ is per step.

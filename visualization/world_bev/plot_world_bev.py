@@ -7,8 +7,10 @@ Parked cars should be dots. A labeled track is parked if all its positions stay 
 The parked panels show each parked car's positions around their mean, at true scale, with a DOT_RMS circle.
 Colors: ego black, parked gray, each moving track one of TRACK_COLORS. Car boxes and predictions
 in their track's color. No track ids on the map: only the ego track has a label, "ego".
+Arrows along the ego and moving tracks show the direction of travel: light on the dots, in the track's color on the plain line after the frame.
 Parked cars are only boxes: no track, no prediction, no true end dot.
 Each car box is one SVG group with the id car_drive_<key> or car_frame_<frame>_<key>, so the site can find a click on it.
+Each direction arrow is one SVG group with the id arrow_drive_<key>_<n> or arrow_frame_<frame>_<key>_<n>.
 The error chart shows the error of each predictor per output step, for the info panel of the site.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
@@ -28,7 +30,10 @@ import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
+from matplotlib.markers import MarkerStyle
 from matplotlib.patches import Polygon
+from matplotlib.path import Path
+from matplotlib.transforms import Affine2D
 
 from data_model.car_frame import car_frame_to_world
 from data_model.data_classes import Predictions, Samples, VehicleTrack
@@ -57,6 +62,7 @@ CHART_HEIGHT = 2.2  # inches
 THUMBNAIL_WIDTH = 4.0  # inches
 THUMBNAIL_HEIGHT = 3.0  # inches
 THUMBNAIL_DPI = 100
+DIRECTION_ARROW_GAP = 1.0  # inches between two direction arrows of a track on the world map
 
 # Reference palette of the plotting guide
 SURFACE_COLOR = "#ebe9e3"  # map background, "stone"
@@ -91,6 +97,12 @@ DOT_CIRCLE_LINE_WIDTH = 0.6
 DOT_CIRCLE_DASH = (3.0, 2.0)  # dash, gap
 THUMBNAIL_TRACK_LINE_WIDTH = 0.6  # thin: the whole drive in a small picture
 THUMBNAIL_TRACK_DOT_SIZE = 1.2  # diameter
+DIRECTION_ARROW_SIZE = 9.0  # 1.5 x the track dots, so the arrow shows on them
+DIRECTION_ARROW_EDGE_WIDTH = 0.8
+DIRECTION_ARROW_LIGHT_COLOR = "#ffffff"  # fill on the dots, edge on the plain line
+# arrowhead pointing to +x, with a notch at the back
+DIRECTION_ARROW_SHAPE = Path([(0.6, 0.0), (-0.5, 0.55), (-0.2, 0.0), (-0.5, -0.55), (0.6, 0.0)],
+                             [Path.MOVETO, Path.LINETO, Path.LINETO, Path.LINETO, Path.CLOSEPOLY])
 
 # Error chart: one color per predictor, in the order of the predictors
 CHART_COLORS = ["#52514e", "#2a78d6", "#eb6834", "#1baf7a"]
@@ -239,6 +251,37 @@ def nose_segment(car: CarPose) -> np.ndarray:
 
 
 @dataclass
+class DirectionArrow:
+    """One arrow on a track, pointing in the direction of travel."""
+    xy: np.ndarray  # (2,)
+    angle: float  # radians, counter-clockwise from x
+    step_index: int  # the arrow is between position step_index and step_index + 1 of the track
+
+
+def direction_arrows(xy: np.ndarray, spacing: float) -> list[DirectionArrow]:
+    """An arrow every spacing metres along the track xy (N, 2), the first at spacing / 2.
+    Steps shorter than STANDING_STEP do not count: no arrows where the car stands still.
+    The direction is the step, not the yaw."""
+    if spacing <= 0:
+        raise ValueError(f"spacing must be positive, not {spacing}")
+    arrows = []
+    distance = 0.0  # along the track, to the start of the step
+    next_distance = spacing / 2
+    for i in range(len(xy) - 1):
+        step = xy[i + 1] - xy[i]
+        length = float(np.hypot(step[0], step[1]))
+        if length < STANDING_STEP:
+            continue
+        angle = math.atan2(step[1], step[0])
+        while distance + length >= next_distance:
+            part = (next_distance - distance) / length
+            arrows.append(DirectionArrow(xy=xy[i] + part * step, angle=angle, step_index=i))
+            next_distance += spacing
+        distance += length
+    return arrows
+
+
+@dataclass
 class PredictionInWorld:
     """The prediction of one sample, in the world."""
     track_id: int
@@ -344,8 +387,10 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
             draw_ego_label(axes, xy[-1])
 
 
-def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str], with_ego_label: bool):
+def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str],
+                         with_ego_label: bool, arrow_spacing: float):
     """Each track up to the frame: a dot per frame on a line. After the frame: only the line, no dots.
+    Direction arrows every arrow_spacing metres, on top of all tracks.
     Ego label: "ego" at its last position. All tracks must have the frame."""
     for track in tracks:
         color = colors[track.track_id]
@@ -356,6 +401,32 @@ def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, col
         axes.plot(xy[index:, 0], xy[index:, 1], color=color, linewidth=FUTURE_TRACK_LINE_WIDTH)
         if with_ego_label and track.object_type == "Ego":
             draw_ego_label(axes, xy[-1])
+    for track in tracks:
+        index = frame - track.frames[0]
+        draw_direction_arrows(axes, track.positions[:, :2], colors[track.track_id], arrow_spacing, index,
+                              f"arrow_frame_{frame}_{car_key(track)}")
+
+
+def draw_direction_arrows(axes: Axes, xy: np.ndarray, color: str, spacing: float, frame_index: int, gid_prefix: str):
+    """Arrows in the direction of travel, every spacing metres along the track xy (N, 2).
+    Up to frame_index the track has dots: light arrows with an edge in the track's color.
+    After it the track is a plain line: arrows in the track's color with a light edge.
+    Each arrow is one SVG group with the id <gid_prefix>_<n>, so the site can tell arrows from track dots.
+    The axes must have an equal aspect, so that the angle in metres is also the angle on screen."""
+    arrows = direction_arrows(xy, spacing)
+    for n in range(len(arrows)):
+        arrow = arrows[n]
+        marker = MarkerStyle(DIRECTION_ARROW_SHAPE, transform=Affine2D().rotate(arrow.angle), joinstyle="round")
+        if arrow.step_index < frame_index:
+            fill_color = DIRECTION_ARROW_LIGHT_COLOR
+            edge_color = color
+        else:
+            fill_color = color
+            edge_color = DIRECTION_ARROW_LIGHT_COLOR
+        lines = axes.plot(arrow.xy[0], arrow.xy[1], linestyle="none", marker=marker, markersize=DIRECTION_ARROW_SIZE,
+                          markerfacecolor=fill_color, markeredgecolor=edge_color,
+                          markeredgewidth=DIRECTION_ARROW_EDGE_WIDTH)
+        lines[0].set_gid(f"{gid_prefix}_{n}")
 
 
 def draw_car_boxes(axes: Axes, cars: list[CarPose], colors: dict[int, str], view: str):
@@ -408,8 +479,9 @@ def draw_predictions(axes: Axes, predictions: list[PredictionInWorld], colors: d
                   markersize=TRUE_END_DOT_SIZE, color=TRUE_END_DOT_COLOR, markeredgewidth=0)
 
 
-def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str]):
-    """The whole drive: the ego and moving tracks, each parked car as one box at its mean pose, without dots."""
+def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str], arrow_spacing: float):
+    """The whole drive: the ego and moving tracks with direction arrows every arrow_spacing metres,
+    each parked car as one box at its mean pose, without dots."""
     moving_tracks = []  # and the ego track
     parked_cars = []
     for track in tracks:
@@ -418,19 +490,24 @@ def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, st
         else:
             moving_tracks.append(track)
     draw_tracks(axes, moving_tracks, colors, TRACK_LINE_WIDTH, TRACK_DOT_SIZE, with_ego_label=True)
+    for track in moving_tracks:
+        last_index = len(track.frames) - 1  # dots on the whole track
+        draw_direction_arrows(axes, track.positions[:, :2], colors[track.track_id], arrow_spacing, last_index,
+                              f"arrow_drive_{car_key(track)}")
     draw_car_boxes(axes, parked_cars, colors, "drive")
 
 
-def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str], with_ego_label: bool):
+def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str],
+                    with_ego_label: bool, arrow_spacing: float):
     """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars,
-    without dots after the frame. Parked cars only as boxes. No predictions.
-    Ego label: "ego" at the end of the ego track."""
+    without dots after the frame, with direction arrows every arrow_spacing metres.
+    Parked cars only as boxes. No predictions. Ego label: "ego" at the end of the ego track."""
     cars = cars_at_frame(tracks, frame)
     moving_tracks = []  # and the ego track
     for car in cars:
         if not is_parked(car.track):
             moving_tracks.append(car.track)
-    draw_tracks_at_frame(axes, moving_tracks, frame, colors, with_ego_label)
+    draw_tracks_at_frame(axes, moving_tracks, frame, colors, with_ego_label, arrow_spacing)
     draw_car_boxes(axes, cars, colors, f"frame_{frame}")
 
 
@@ -488,6 +565,15 @@ def map_height(tracks: list[VehicleTrack]) -> float:
     return min(max(FIGURE_WIDTH * extent_y / max(extent_x, 1.0), 4.0), 12.0)
 
 
+def direction_arrow_spacing(tracks: list[VehicleTrack]) -> float:
+    """Metres along a track between two direction arrows: DIRECTION_ARROW_GAP on a map of FIGURE_WIDTH x map_height() that shows the whole drive."""
+    all_xy = np.concatenate([track.positions[:, :2] for track in tracks])
+    extent_x = max(all_xy[:, 0].max() - all_xy[:, 0].min(), 1.0)
+    extent_y = max(all_xy[:, 1].max() - all_xy[:, 1].min(), 1.0)
+    metres_per_inch = max(extent_x / FIGURE_WIDTH, extent_y / map_height(tracks))
+    return DIRECTION_ARROW_GAP * metres_per_inch
+
+
 @dataclass
 class MapSvg:
     """SVG text of a map, the area it shows, and the box of the scene, in m."""
@@ -520,13 +606,14 @@ def site_map_svg(tracks: list[VehicleTrack], frames: list[int],
     predictions_world_by_frame: frame -> predictor -> predictions."""
     figure = Figure(figsize=(FIGURE_WIDTH, map_height(tracks)), facecolor="none")
     colors = track_colors(tracks)
+    arrow_spacing = direction_arrow_spacing(tracks)
     drive_axes = site_map_axes(figure, "axes_drive")
-    draw_drive_view(drive_axes, tracks, colors)
+    draw_drive_view(drive_axes, tracks, colors, arrow_spacing)
     all_axes = [drive_axes]
     for frame in frames:
         predictions_world_by_predictor = predictions_world_by_frame[frame]
         frame_axes = site_map_axes(figure, f"axes_frame_{frame}")
-        draw_frame_view(frame_axes, tracks, frame, colors, with_ego_label=True)
+        draw_frame_view(frame_axes, tracks, frame, colors, with_ego_label=True, arrow_spacing=arrow_spacing)
         predictors = list(predictions_world_by_predictor.keys())
         all_axes.append(frame_axes)
         for predictor in predictors:
@@ -563,10 +650,11 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
     axes = figure.add_subplot()
     style_map_axes(axes)
     colors = track_colors(tracks)
+    arrow_spacing = direction_arrow_spacing(tracks)
     if frame is None:
-        draw_drive_view(axes, tracks, colors)
+        draw_drive_view(axes, tracks, colors, arrow_spacing)
     else:
-        draw_frame_view(axes, tracks, frame, colors, with_ego_label=True)
+        draw_frame_view(axes, tracks, frame, colors, with_ego_label=True, arrow_spacing=arrow_spacing)
         draw_predictions(axes, predictions_of_moving_cars(predictions_world, tracks), colors)
     return svg_text(figure)
 

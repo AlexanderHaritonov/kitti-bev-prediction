@@ -4,6 +4,7 @@
 // and zoomed out also by dotPixels(), so that the dots do not merge into a thick band.
 // matplotlib draws all dots of a line from one shape in <defs>; a CSS transform on it does not reach the dots in Chrome.
 // The end dots of μ (in the predictions groups) only shrink by the real zoom: they keep their size on screen.
+// The direction arrows on the tracks (groups arrow_*) too, at ARROW_SCALE times their size in the SVG.
 // The ego label (the only label on the map): it shrinks by the real zoom around the track end.
 // The view stays inside the scene's box plus SCENE_MARGIN_METRES.
 // The axes and the grid are not in the map SVG: they are drawn here again on every pan and zoom.
@@ -20,6 +21,7 @@ var START_VIEW_METRES = 60;  // at the start the shorter side of the map shows t
 var SCENE_MARGIN_METRES = 10;
 var SMALLEST_DOT_PIXELS = 3;  // zoomed out: a bit more than the 2 px track line
 var DOT_PART_OF_STEP = 0.5;  // dot diameter: this part of the distance between two dots on screen
+var ARROW_SCALE = 1.5;  // direction arrows on screen: 9 px in the SVG, 13.5 px here
 var CLICK_MOVE_PIXELS = 4;  // a pointer that moved more between press and release dragged the map
 
 var mapElement = document.getElementById("map");
@@ -38,6 +40,7 @@ var grid = document.getElementById("map-grid");
 var dotShapes = map.querySelectorAll('g[id^="axes_drive"] > g[id^="line2d"] > defs > path, ' +
                                      'g[id^="axes_frame"] > g[id^="line2d"] > defs > path');  // track dots
 var endDotShapes = map.querySelectorAll('g[id^="axes_predictions"] > g[id^="line2d"] > defs > path');  // μ end dots
+var arrowShapes = map.querySelectorAll('g[id^="arrow_"] > defs > path');  // direction arrows, one shape each
 var dotSize = Number(mapElement.dataset.dotSize);  // diameter the dots are drawn with, SVG units; also the largest on screen
 var dotStep = Number(mapElement.dataset.dotStep);  // metres between two dots of a moving track (median of the drive)
 var panZoom = null;
@@ -89,7 +92,8 @@ function dotPixels() {
     return Math.min(Math.max(pixels, SMALLEST_DOT_PIXELS), dotSize);
 }
 
-// Labels and μ end dots the same size on screen at every zoom: 1 SVG unit is 1 screen pixel. Track dots dotPixels() on screen.
+// Labels and μ end dots the same size on screen at every zoom: 1 SVG unit is 1 screen pixel.
+// Arrows ARROW_SCALE times that. Track dots dotPixels() on screen.
 function keepMarkSizes() {
     if (panZoom === null) {
         return;
@@ -101,6 +105,9 @@ function keepMarkSizes() {
     }
     for (var k = 0; k < endDotShapes.length; k++) {
         endDotShapes[k].setAttribute("transform", "scale(" + scale + ")");
+    }
+    for (var a = 0; a < arrowShapes.length; a++) {
+        arrowShapes[a].setAttribute("transform", "scale(" + scale * ARROW_SCALE + ")");
     }
     for (var j = 0; j < labelGroups.length; j++) {
         labelGroups[j].setAttribute("transform",

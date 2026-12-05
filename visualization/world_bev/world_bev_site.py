@@ -172,7 +172,7 @@ def legend_mu(output_steps: int, seconds_per_step: float) -> LegendEntry:
     """A dashed line with the end dot at its right end."""
     end_dot_x = SWATCH_WIDTH - 2 - world_bev.MU_END_DOT_SIZE * LEGEND_SCALE / 2
     dash = (world_bev.MU_DASH[0] * world_bev.MU_LINE_WIDTH, world_bev.MU_DASH[1] * world_bev.MU_LINE_WIDTH)  # in points
-    return LegendEntry(label=f"predicted μ, up to {output_steps} frames ahead",
+    return LegendEntry(label=f"predicted μ, {output_steps} frames ahead",
                        lines=[swatch_line(world_bev.MUTED_COLOR, world_bev.MU_LINE_WIDTH, 2, end_dot_x, dash)],
                        dots=[swatch_dot(world_bev.MU_END_DOT_FILL, world_bev.MU_END_DOT_SIZE, end_dot_x,
                                         world_bev.MUTED_COLOR, world_bev.MU_END_DOT_EDGE_WIDTH)],
