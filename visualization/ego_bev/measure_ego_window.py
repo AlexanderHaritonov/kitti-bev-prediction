@@ -23,6 +23,7 @@ from data_model.poses_io import read_ego_poses, read_vehicle_tracks
 from data_model.predictions_io import load_predictions
 from data_model.samples_io import read_samples
 from visualization.camera_image.camera_projection import read_camera
+from visualization.ego_bev.plot_ego_bev import ego_anchor_pose, ego_track_of, field_of_view_half_angles
 from visualization.world_bev.plot_world_bev import (box_corners, cars_at_frame, is_parked, predictions_in_world,
                                                     split_of_drive, tracks_of_drive)
 
@@ -54,20 +55,6 @@ class EgoFramePoints:
     cars_per_frame: list[int]  # without the ego car
     camera_positions: list[np.ndarray]  # (2,) camera 2 per frame
     camera_view_angles: list[float]  # radians from the ego x axis, + = left, per frame
-
-
-def ego_track_of(tracks: list[VehicleTrack]) -> VehicleTrack:
-    for track in tracks:
-        if track.object_type == "Ego":
-            return track
-    raise ValueError("no ego track")
-
-
-def ego_anchor_pose(ego_track: VehicleTrack, frame: int) -> np.ndarray:
-    """x, y, z, yaw of the ego car at the frame, in the world."""
-    index = frame - ego_track.frames[0]  # frames of a track are consecutive
-    position = ego_track.positions[index]
-    return np.array([position[0], position[1], position[2], ego_track.yaws[index]])
 
 
 def to_ego_frame(world_xy: np.ndarray, anchor_pose: np.ndarray) -> np.ndarray:
@@ -185,16 +172,12 @@ def main():
               f"{share_inside(all_boxes, window):>9.1%}  {share_inside(points.mu_lines, window):>8.1%}")
     print()
 
-    camera = read_camera(args.drive)
-    fx = camera.K[0, 0]
-    cx = camera.K[0, 2]
-    left_half_angle = math.degrees(math.atan(cx / fx))
-    right_half_angle = math.degrees(math.atan((camera.image_width - cx) / fx))
+    left_angle, right_angle = field_of_view_half_angles(read_camera(args.drive))
     camera_positions = np.array(points.camera_positions)
     mean_position = camera_positions.mean(axis=0)
     print(f"camera 2 in the ego frame: x {mean_position[0]:.2f} m, y {mean_position[1]:.2f} m, "
           f"view {math.degrees(np.mean(points.camera_view_angles)):.2f}° from the ego x axis")
-    print(f"field of view: {left_half_angle:.1f}° left, {right_half_angle:.1f}° right")
+    print(f"field of view: {math.degrees(left_angle):.1f}° left, {math.degrees(right_angle):.1f}° right")
 
 
 if __name__ == "__main__":

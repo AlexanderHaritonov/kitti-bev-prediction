@@ -344,7 +344,7 @@ def draw_tracks(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, str],
             draw_ego_label(axes, xy[-1])
 
 
-def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
+def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str], with_ego_label: bool):
     """Each track up to the frame: a dot per frame on a line. After the frame: only the line, no dots.
     Ego label: "ego" at its last position. All tracks must have the frame."""
     for track in tracks:
@@ -354,7 +354,7 @@ def draw_tracks_at_frame(axes: Axes, tracks: list[VehicleTrack], frame: int, col
         axes.plot(xy[:index + 1, 0], xy[:index + 1, 1], color=color, linewidth=TRACK_LINE_WIDTH,
                   marker="o", markersize=TRACK_DOT_SIZE, markeredgewidth=0)
         axes.plot(xy[index:, 0], xy[index:, 1], color=color, linewidth=FUTURE_TRACK_LINE_WIDTH)
-        if track.object_type == "Ego":
+        if with_ego_label and track.object_type == "Ego":
             draw_ego_label(axes, xy[-1])
 
 
@@ -421,15 +421,16 @@ def draw_drive_view(axes: Axes, tracks: list[VehicleTrack], colors: dict[int, st
     draw_car_boxes(axes, parked_cars, colors, "drive")
 
 
-def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str]):
+def draw_frame_view(axes: Axes, tracks: list[VehicleTrack], frame: int, colors: dict[int, str], with_ego_label: bool):
     """Only the cars at the frame: their boxes, and the whole tracks of the ego and moving cars,
-    without dots after the frame. Parked cars only as boxes. No predictions."""
+    without dots after the frame. Parked cars only as boxes. No predictions.
+    Ego label: "ego" at the end of the ego track."""
     cars = cars_at_frame(tracks, frame)
     moving_tracks = []  # and the ego track
     for car in cars:
         if not is_parked(car.track):
             moving_tracks.append(car.track)
-    draw_tracks_at_frame(axes, moving_tracks, frame, colors)
+    draw_tracks_at_frame(axes, moving_tracks, frame, colors, with_ego_label)
     draw_car_boxes(axes, cars, colors, f"frame_{frame}")
 
 
@@ -525,7 +526,7 @@ def site_map_svg(tracks: list[VehicleTrack], frames: list[int],
     for frame in frames:
         predictions_world_by_predictor = predictions_world_by_frame[frame]
         frame_axes = site_map_axes(figure, f"axes_frame_{frame}")
-        draw_frame_view(frame_axes, tracks, frame, colors)
+        draw_frame_view(frame_axes, tracks, frame, colors, with_ego_label=True)
         predictors = list(predictions_world_by_predictor.keys())
         all_axes.append(frame_axes)
         for predictor in predictors:
@@ -565,7 +566,7 @@ def world_bev_svg(tracks: list[VehicleTrack], frame: int | None,
     if frame is None:
         draw_drive_view(axes, tracks, colors)
     else:
-        draw_frame_view(axes, tracks, frame, colors)
+        draw_frame_view(axes, tracks, frame, colors, with_ego_label=True)
         draw_predictions(axes, predictions_of_moving_cars(predictions_world, tracks), colors)
     return svg_text(figure)
 
