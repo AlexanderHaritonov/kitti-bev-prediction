@@ -11,7 +11,7 @@ Arrows along the ego and moving tracks show the direction of travel: light on th
 Parked cars are only boxes: no track, no prediction, no true end dot.
 Each car box is one SVG group with the id car_drive_<key> or car_frame_<frame>_<key>, so the site can find a click on it.
 Each direction arrow is one SVG group with the id arrow_drive_<key>_<n> or arrow_frame_<frame>_<key>_<n>.
-The error chart shows the error of each predictor per output step, for the info panel of the site.
+The error chart shows the error of each predictor per output step, for the info panel and the About page of the site.
 
 The SVGs have no title and no legend: world_bev_site.py puts them into HTML pages with both.
 

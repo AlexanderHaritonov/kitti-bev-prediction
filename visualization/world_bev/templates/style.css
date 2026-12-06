@@ -139,6 +139,14 @@ abbr[title] { cursor: help; }
 .scores tbody th, .scores td[rowspan] { font-weight: 400; vertical-align: top; }
 .scores .number { text-align: right; font-variant-numeric: tabular-nums; }
 .scores .method { white-space: normal; min-width: 150px; }  /* long names wrap on narrow screens */
+/* Error against horizon: one chart per group, two per row, one per row on narrow screens */
+.about .legend { flex-wrap: wrap; gap: 4px 18px; max-width: 760px; }
+.horizon-charts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; max-width: 760px; }
+.horizon-charts figure { margin: 0; }
+.horizon-charts figcaption { font-size: 13px; color: #52514e; margin-bottom: 2px; }
+@media (max-width: 700px) {
+  .horizon-charts { grid-template-columns: 1fr; }
+}
 
 /* Thumbnails of the index page */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }

@@ -1,6 +1,7 @@
 {% extends "base.html" %}
-{# About page: the intro and Thanks, always open, then the data, the prediction methods, the scores and a table per split, #}
-{# each a collapsible section (details), closed. Credits at the end, always open. #}
+{% from "legend.html" import legend %}
+{# About page: the intro and Thanks, always open, then the data, the prediction methods, the scores, a table per split #}
+{# and the error charts per split and group, each a collapsible section (details), closed. Credits at the end, always open. #}
 {# Data: write_about_page() in world_bev_site.py. #}
 {% block title %}About: KITTI BEV Predictions{% endblock %}
 {% block body %}
@@ -110,6 +111,31 @@ NLL is lowest when σ fits the real errors. It can be below zero.</p></dd>
 </tbody>
 {% endfor %}
 </table>
+</div>
+{% endfor %}
+</details>
+
+<details id="horizon">
+<summary><h2>Error against horizon</h2></summary>
+<p>The horizon is how far after t a prediction reaches: from one step ({{ "%.2f" | format(seconds_per_step) }}&nbsp;s) to {{ output_steps }} steps ({{ future }}&nbsp;s).
+Each chart shows the mean distance between μ and the true position at each step, for one group of samples as in <a href="#tables">Mean scores</a>.
+The last point of a line is the FDE in that table, and the mean of the line is the ADE.
+{% if "kalman" in predictors and "kalman_speed" in predictors %}
+The two Kalman filters predict the same μ, so their lines lie on top of each other.
+{% endif %}
+</p>
+{{ legend(horizon_legend_entries, swatch_width, swatch_height) }}
+{% for table in score_tables %}
+<h3>{{ table.split | capitalize }}:
+{% if table.drive_labels | length == 1 %}<a href="drives/{{ table.drive_file_names[0] }}.html">{{ table.drive_labels[0] }}</a>{% else %}{{ table.drive_labels | length }} drives{% endif %},
+{{ table.sample_count }} samples</h3>
+<div class="horizon-charts">
+{% for group in table.groups %}
+<figure>
+<figcaption>{{ group.name }}, {{ group.sample_count }} samples</figcaption>
+<div class="figure error-chart">{{ group.error_chart_svg | safe }}</div>
+</figure>
+{% endfor %}
 </div>
 {% endfor %}
 </details>
