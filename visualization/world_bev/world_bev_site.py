@@ -9,12 +9,14 @@ A click on a car's box shows its info next to the map: for a parked car its jitt
 and the moving cars at the frame their motion and the scores of each predictor (car_info.py).
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
+The About page explains the data, the prediction methods and the scores, with a table of the scores per split and group.
 
-Output: site/world_bev/: index.html, style.css, map_zoom.js, drives/drive_<number>.html, thumbnails/drive_<number>.png
+Output: site/world_bev/: index.html, about.html, style.css, map_zoom.js, drives/drive_<number>.html, thumbnails/drive_<number>.png
 Upload: wrangler pages deploy site (this site is then under /world_bev/)
 Reads samples/vehicle_poses_world.csv, samples/samples_<split>.npz and predictions/<predictor>_<split>.npz.
 """
 import argparse
+import math
 import os
 import re
 import shutil
@@ -29,7 +31,10 @@ from data_model.data_classes import Predictions, Samples, VehicleTrack
 from data_model.poses_io import read_vehicle_tracks
 from data_model.predictions_io import load_predictions
 from data_model.samples_io import read_samples
-from evaluation.metrics import sample_groups
+from evaluation.constant_baselines import VELOCITY_STEPS
+from evaluation.kalman_speed_baseline import FAST_FROM_SPEED, SLOW_FROM_SPEED
+from evaluation.metrics import (MOVING_DISPLACEMENT_THRESHOLD, TURN_YAW_CHANGE_THRESHOLD, average_displacement_error,
+                                final_displacement_error, negative_log_likelihood, one_sigma_coverage, sample_groups)
 
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE_DIR = os.path.join(PROJECT_DIR, "site", "world_bev")
@@ -42,6 +47,14 @@ PREDICTOR_NAMES = {  # predictor -> name in the "Prediction method" selector
     "constant_velocity": "Constant velocity",
     "kalman": "Kalman, fixed process variance",
     "kalman_speed": "Kalman, speed-dependent process variance",
+}
+
+SCORE_SPLITS = ["test"]  # one scores table per split on the About page
+SCORE_GROUP_NAMES = {  # group of sample_groups() -> its name in the tables. "not moving": not the parked cars of the map
+    "all": "all",
+    "parked": "not moving",
+    "moving": "moving",
+    "turning": "turning",
 }
 
 MAX_ADDITIONAL_FRAMES = 4  # frames after the one with the most turning samples
@@ -328,6 +341,109 @@ def car_panels(tracks: list[VehicleTrack], drive: str, frames: list[int], sample
                 error_chart_svgs[info.key] = inline_svg(world_bev.error_chart_svg(seconds_ahead, errors, sigma_radii))
     return CarPanels(parked=parked, moving=moving, parked_panel_svgs=parked_panel_svgs,
                      error_chart_svgs=error_chart_svgs)
+
+
+# About page
+
+@dataclass
+class ScoreRow:
+    """One predictor on one group of samples."""
+    predictor_name: str
+    ade: float  # m
+    fde: float  # m
+    nll: float | None  # None: the predictor has no sigma
+    coverage: float | None  # share, 0 to 1. None: the predictor has no sigma
+
+
+@dataclass
+class ScoreGroup:
+    """One group of samples in a scores table, with a row per predictor."""
+    name: str
+    sample_count: int
+    rows: list[ScoreRow]
+
+
+@dataclass
+class ScoreTable:
+    """The scores of one split."""
+    split: str
+    drive_labels: list[str]  # the drives of the split
+    drive_file_names: list[str]  # of their pages, without extension
+    sample_count: int
+    groups: list[ScoreGroup]
+
+
+def score_table(split: str, drives: list[str], samples: Samples, predictions_by_predictor: dict[str, Predictions],
+                predictors: list[str]) -> ScoreTable:
+    """ADE, FDE, NLL and 1σ coverage of each predictor, for each group of SCORE_GROUP_NAMES. Empty groups are left out."""
+    future_xy = samples.future[:, :, :2]
+    masks = sample_groups(samples)
+    groups = []
+    for group in SCORE_GROUP_NAMES:
+        mask = masks[group]
+        sample_count = int(mask.sum())
+        if sample_count == 0:
+            continue
+        rows = []
+        for predictor in predictors:
+            mu = predictions_by_predictor[predictor].mu[mask]
+            sigma = predictions_by_predictor[predictor].sigma
+            nll = None
+            coverage = None
+            if sigma is not None:
+                nll = negative_log_likelihood(mu, sigma[mask], future_xy[mask])
+                coverage = one_sigma_coverage(mu, sigma[mask], future_xy[mask])
+            rows.append(ScoreRow(predictor_name=PREDICTOR_NAMES[predictor],
+                                 ade=average_displacement_error(mu, future_xy[mask]),
+                                 fde=final_displacement_error(mu, future_xy[mask]),
+                                 nll=nll,
+                                 coverage=coverage))
+        groups.append(ScoreGroup(name=SCORE_GROUP_NAMES[group], sample_count=sample_count, rows=rows))
+
+    drive_labels = []
+    drive_file_names = []
+    for drive in drives:
+        if world_bev.split_of_drive(drive) == split:
+            drive_labels.append(drive_label(drive))
+            drive_file_names.append(drive_file_name(drive))
+    return ScoreTable(split=split, drive_labels=drive_labels, drive_file_names=drive_file_names,
+                      sample_count=samples.past.shape[0], groups=groups)
+
+
+def write_about_page(about_template: jinja2.Template, drives: list[str], samples_by_split: dict[str, Samples],
+                     predictions_by_split: dict[str, dict[str, Predictions]], predictors: list[str], out_dir: str):
+    """The About page: the thanks, the data, the prediction methods, the scores and the tables, the credits."""
+    samples = samples_by_split["training"]  # all splits have the same steps
+    input_steps = samples.past.shape[1]
+    output_steps = samples.future.shape[1]
+    score_tables = []
+    for split in SCORE_SPLITS:
+        score_tables.append(score_table(split, drives, samples_by_split[split], predictions_by_split[split],
+                                        predictors))
+    split_drive_labels = {"training": [], "validation": [], "test": []}
+    for drive in drives:
+        split_drive_labels[world_bev.split_of_drive(drive)].append(drive_label(drive))
+
+    page = about_template.render(root="",
+                                 drive_count=len(drives),
+                                 split_drive_labels=split_drive_labels,
+                                 input_steps=input_steps,
+                                 output_steps=output_steps,
+                                 seconds_per_step=samples.seconds_per_step,
+                                 past_seconds=(input_steps - 1) * samples.seconds_per_step,
+                                 future_seconds=output_steps * samples.seconds_per_step,
+                                 parked_spread=world_bev.PARKED_SPREAD,
+                                 predictor_names=PREDICTOR_NAMES,
+                                 velocity_steps=VELOCITY_STEPS,
+                                 slow_from_speed=SLOW_FROM_SPEED,
+                                 fast_from_speed=FAST_FROM_SPEED,
+                                 moving_displacement=MOVING_DISPLACEMENT_THRESHOLD,
+                                 turn_degrees=math.degrees(TURN_YAW_CHANGE_THRESHOLD),
+                                 score_tables=score_tables)
+    about_path = os.path.join(out_dir, "about.html")
+    with open(about_path, "w") as f:
+        f.write(page)
+    print(f"wrote {about_path}")
 
 
 def template_environment() -> jinja2.Environment:
@@ -618,6 +734,8 @@ def main():
                                 environment.get_template("drive.html"), args.out_dir)
         cards.append(card)
     write_index_page(environment.get_template("index.html"), cards, args.out_dir)
+    write_about_page(environment.get_template("about.html"), drives, samples_by_split, predictions_by_split,
+                     args.predictors, args.out_dir)
 
 
 if __name__ == "__main__":

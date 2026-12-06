@@ -60,14 +60,17 @@
 <p><span class="nowrap">From t&nbsp;−&nbsp;{{ "%.2f" | format(car.sample.past_seconds) }}&nbsp;s to t&nbsp;+&nbsp;{{ "%.2f" | format(car.sample.future_seconds) }}&nbsp;s:</span>
 <span class="nowrap">moved {{ "%.1f" | format(car.sample.displacement) }}&nbsp;m,</span>
 <span class="nowrap">turned {{ left_or_right(car.sample.yaw_change, "°") }}.</span></p>
-<h3>Predictions</h3>
+<h3>Predictions <a class="help-link" href="../about.html#metrics">what the scores mean</a></h3>
 {% for scores in car.scores %}
 <div class="predictor-scores scores-{{ scores.predictor }}">
 <p class="predictor-name">{{ swatch(chart_predictor_entries[scores.predictor], swatch_width, swatch_height) }}
 <span>{{ chart_predictor_entries[scores.predictor].label }}</span></p>
-<p><span class="nowrap">ADE {{ "%.2f" | format(scores.ade) }}&nbsp;m</span> · <span class="nowrap">FDE {{ "%.2f" | format(scores.fde) }}&nbsp;m</span>
-{%- if scores.nll is not none %} · <span class="nowrap">NLL {{ "%.2f" | format(scores.nll) }}</span> ·
-<span class="nowrap">1σ coverage {{ "%.0f" | format(100 * scores.coverage) }}&nbsp;%</span>{% endif %}</p>
+{# the tooltips: short definitions; about.html#metrics has the long ones #}
+<p><span class="nowrap"><abbr title="average displacement error: distance from μ to the true position, averaged over all steps">ADE</abbr> {{ "%.2f" | format(scores.ade) }}&nbsp;m</span> ·
+<span class="nowrap"><abbr title="final displacement error: distance from μ to the true position at the last step">FDE</abbr> {{ "%.2f" | format(scores.fde) }}&nbsp;m</span>
+{%- if scores.nll is not none %} ·
+<span class="nowrap"><abbr title="negative log-likelihood: how well μ and σ fit the true positions; lower is better">NLL</abbr> {{ "%.2f" | format(scores.nll) }}</span> ·
+<span class="nowrap"><abbr title="share of x and y errors smaller than σ; 68 % if σ is right">1σ coverage</abbr> {{ "%.0f" | format(100 * scores.coverage) }}&nbsp;%</span>{% endif %}</p>
 {% if scores.last_sigma_forward is not none %}
 <p><span class="nowrap">1σ at t&nbsp;+&nbsp;{{ "%.2f" | format(car.sample.future_seconds) }}&nbsp;s:</span>
 <span class="nowrap">{{ "%.2f" | format(scores.last_sigma_forward) }}&nbsp;m forward,</span>

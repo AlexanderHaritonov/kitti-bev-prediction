@@ -14,6 +14,8 @@ from data_model.predictions_io import predictions_path, save_predictions
 from data_model.samples_io import read_samples
 from evaluation.metrics import average_displacement_error, final_displacement_error, sample_groups
 
+VELOCITY_STEPS = 3  # positions in the line fit of constant velocity, up to and with t
+
 
 def predict_constant_position(past: np.ndarray, output_steps: int) -> Predictions:
     """The position at t, repeated.
@@ -84,8 +86,8 @@ def print_velocity_steps_check(split: str):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--velocity-steps", type=int, default=3,
-                        help="positions in the line fit of constant velocity, up to and with t (default: 3)")
+    parser.add_argument("--velocity-steps", type=int, default=VELOCITY_STEPS,
+                        help=f"positions in the line fit of constant velocity, up to and with t (default: {VELOCITY_STEPS})")
     args = parser.parse_args()
 
     for split in ["training", "validation", "test"]:

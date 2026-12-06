@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{# About page: the intro and Thanks, always open, then the data, the prediction methods, the scores and a table per split, #}
+{# each a collapsible section (details), closed. Credits at the end, always open. #}
+{# Data: write_about_page() in world_bev_site.py. #}
+{% block title %}About: KITTI BEV Predictions{% endblock %}
+{% block body %}
+{% set past = "%.2f" | format(past_seconds) %}
+{% set future = "%.2f" | format(future_seconds) %}
+<div class="site-head">
+<h1>About</h1>
+<a href="index.html">All drives</a>
+</div>
+<div class="about">
+<p>This site visualizes data derived from the KITTI dataset, created with the goal to train and evaluate models for car trajectory predictions in Bird-Eye-View.
+It shows car tracks in BEV and predictions where each car to be next.</p>
+
+<h2 id="thanks">Thanks</h2>
+<p>This is my capstone project for the 3D Ascension course by Jeremy Cohen at
+<a href="https://www.thinkautonomous.ai/">Think Autonomous</a>. Thank you, Jeremy, for the course.</p>
+
+<details id="data">
+<summary><h2>The data</h2></summary>
+<p>{{ drive_count }} drives of the <a href="https://www.cvlibs.net/datasets/kitti/raw_data.php">KITTI raw data</a>.
+All positions are moved into one world frame per drive: x East, y North, in metres.</p>
+<p>Gray boxes on the map are parked cars: all their positions stay within {{ "%g" | format(parked_spread) }}&nbsp;m of their mean.
+A click on one shows how much its position jitters from frame to frame.</p>
+</details>
+
+<details id="samples">
+<summary><h2>Samples</h2></summary>
+<p>A sample is one car at one frame t. The input is its last {{ input_steps }} positions, from t&nbsp;−&nbsp;{{ past }}&nbsp;s to t.
+The truth to predict is its next {{ output_steps }} positions, up to t&nbsp;+&nbsp;{{ future }}&nbsp;s.
+Frames are about {{ "%.1f" | format(seconds_per_step) }}&nbsp;s apart.
+Each sample is in the frame of its own car at t: x forward, y sideways.</p>
+<p>The drives are split: {{ split_drive_labels["test"] | join(", ") }} for test,
+{{ split_drive_labels["validation"] | join(", ") }} for validation,
+the other {{ split_drive_labels["training"] | length }} drives for training.</p>
+</details>
+
+<details id="methods">
+<summary><h2>Prediction methods</h2></summary>
+<p>Use only the past positions of the car itself: no map, no lanes, no traffic lights, no other cars.</p>
+<dl>
+<dt>{{ predictor_names["constant_velocity"] }}</dt>
+<dd>A straight line through the last {{ velocity_steps }} positions, fitted by least squares, and continued at the same speed. It predicts μ only, no σ.</dd>
+<dt>{{ predictor_names["kalman"] }}</dt>
+<dd>A linear Kalman filter with a constant-velocity model.
+For each step it gives the mean position μ and its uncertainty σ, forward and sideways.
+The process variance says how much the velocity can change in one step.
+Its values, and the measurement variance, were picked by a grid search for the lowest NLL on the training drives.</dd>
+<dt>{{ predictor_names["kalman_speed"] }}</dt>
+<dd>The process variance of the predicted steps depends on the filter's speed at t. There are three speed groups: standing (under {{ "%g" | format(slow_from_speed) }}&nbsp;m/s),
+slow ({{ "%g" | format(slow_from_speed) }} to {{ "%g" | format(fast_from_speed) }}&nbsp;m/s) and fast ({{ "%g" | format(fast_from_speed) }}&nbsp;m/s and more). Each group has its own values.</dd>
+</dl>
+<p>New to Kalman filters? <a href="https://kalmanfilter.net/">kalmanfilter.net</a> explains them step by step, with examples.</p>
+</details>
+
+{# the car panel of a drive page links to #metrics #}
+<details id="metrics">
+<summary><h2>Scores</h2></summary>
+<dl>
+<dt id="ade">ADE, average displacement error</dt>
+<dd>The distance between μ and the true position, averaged over all {{ output_steps }} steps.</dd>
+<dt id="fde">FDE, final displacement error</dt>
+<dd>The same distance at the last step only, t&nbsp;+&nbsp;{{ future }}&nbsp;s.
+On the map it is the distance between the white dot (μ) and the dark dot (the true position).</dd>
+<dt id="nll">NLL, negative log-likelihood</dt>
+<dd><p>How well μ and σ together fit the true position. For each step, and for x and y apart, the prediction is a normal distribution with mean μ and standard deviation σ.</p>
+<p class="formula">NLL = ½&nbsp;log&nbsp;2π + log&nbsp;σ + ½&nbsp;((true&nbsp;−&nbsp;μ)&nbsp;/&nbsp;σ)²</p>
+<p>summed over x and y and averaged over the steps.
+NLL is lowest when σ fits the real errors. It can be below zero.</p></dd>
+<dt id="coverage">1σ coverage</dt>
+<dd>The share of x and y errors that are smaller than σ. If σ is right, it is 68&nbsp;%. More means σ is too large.</dd>
+</dl>
+</details>
+
+<details id="tables">
+<summary><h2>Mean scores</h2></summary>
+<p>Groups of samples: <b>not moving</b>: the car moves {{ "%g" | format(moving_displacement) }}&nbsp;m or less.
+<b>Moving</b>: more than {{ "%g" | format(moving_displacement) }}&nbsp;m.
+<b>Turning</b>: moving, and it turns by more than {{ "%.0f" | format(turn_degrees) }}°.</p>
+{% for table in score_tables %}
+<h3>{{ table.split | capitalize }}:
+{% if table.drive_labels | length == 1 %}<a href="drives/{{ table.drive_file_names[0] }}.html">{{ table.drive_labels[0] }}</a>{% else %}{{ table.drive_labels | length }} drives{% endif %},
+{{ table.sample_count }} samples</h3>
+{% if table.split == "training" %}
+<p>The parameters of the Kalman filters were picked on these.</p>
+{% endif %}
+<div class="table-scroll">
+<table class="scores">
+<thead><tr><th>Group</th><th class="number">Samples</th><th>Method</th>
+<th class="number">ADE&nbsp;m</th><th class="number">FDE&nbsp;m</th><th class="number">NLL</th><th class="number">1σ coverage</th></tr></thead>
+{% for group in table.groups %}
+<tbody>
+{% for row in group.rows %}
+<tr>
+{% if loop.first %}
+<th rowspan="{{ group.rows | length }}">{{ group.name }}</th><td class="number" rowspan="{{ group.rows | length }}">{{ group.sample_count }}</td>
+{% endif %}
+<td class="method">{{ row.predictor_name }}</td>
+<td class="number">{{ "%.2f" | format(row.ade) }}</td>
+<td class="number">{{ "%.2f" | format(row.fde) }}</td>
+{% if row.nll is none %}
+<td class="number">–</td><td class="number">–</td>
+{% else %}
+<td class="number">{{ "%.2f" | format(row.nll) }}</td><td class="number">{{ "%.0f" | format(100 * row.coverage) }}&nbsp;%</td>
+{% endif %}
+</tr>
+{% endfor %}
+</tbody>
+{% endfor %}
+</table>
+</div>
+{% endfor %}
+</details>
+
+<h2 id="credits">Credits</h2>
+<ul>
+<li>Data: <a href="https://www.cvlibs.net/datasets/kitti/">KITTI</a>, Geiger et al., <i>Vision meets Robotics: The KITTI Dataset</i>, IJRR 2013.
+License <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>, also for the maps and scores on this site.</li>
+<li>Map zoom: <a href="https://github.com/bumbu/svg-pan-zoom">svg-pan-zoom</a>. Charts: <a href="https://matplotlib.org/">matplotlib</a>.</li>
+</ul>
+</div>
+<script>
+// A link to a section, or to a term in it (about.html#metrics, #nll), opens the section.
+// Not all browsers open a closed details for a link.
+function openSectionOfLink() {
+  var target = document.getElementById(location.hash.slice(1));
+  if (target === null) {
+    return;
+  }
+  var section = target.closest("details");
+  if (section !== null) {
+    section.open = true;
+    target.scrollIntoView();
+  }
+}
+openSectionOfLink();
+window.addEventListener("hashchange", openSectionOfLink);
+</script>
+{% endblock %}

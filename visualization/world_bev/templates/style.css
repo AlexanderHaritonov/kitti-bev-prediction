@@ -109,6 +109,37 @@ a { color: #2a78d6; }
 .below-map { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 4px 0;
              font-size: 13px; }
 
+/* Links in the car panel: the scores' short definitions on hover, the long ones on the About page */
+abbr[title] { cursor: help; }
+.help-link { font-weight: 400; font-size: 12px; margin-left: 6px; }
+
+/* Heading of the index and About pages: the title on the left, a link on the right */
+.site-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
+/* Footer of all pages: About, the course, the data license, the code */
+.site-footer { margin: 32px 0 8px; padding-top: 8px; border-top: 1px solid #d5d3cc; font-size: 13px; color: #898781; }
+
+/* About page: one column of text; the tables may be wider */
+.about p, .about dl, .about ul { max-width: 760px; }
+.about p, .about li, .about dd { color: #0b0b0b; }
+/* sections that open and close: the heading next to the marker */
+.about details { margin-top: 16px; }
+.about summary { cursor: pointer; }
+.about summary h2 { display: inline; }
+.about details[open] > summary { margin-bottom: 6px; }
+.about dt { font-weight: 600; margin-top: 12px; }
+.about dd { margin: 2px 0 0 0; }
+.about h3 { font-size: 15px; margin: 20px 0 6px; }
+.formula { margin: 8px 0 8px 16px; }
+/* Scores tables: scroll sideways on narrow screens */
+.table-scroll { overflow-x: auto; }
+.scores { border-collapse: collapse; font-size: 13px; }
+.scores th, .scores td { padding: 3px 10px; text-align: left; white-space: nowrap; }
+.scores thead th { border-bottom: 1px solid #898781; }
+.scores tbody { border-bottom: 1px solid #d5d3cc; }
+.scores tbody th, .scores td[rowspan] { font-weight: 400; vertical-align: top; }
+.scores .number { text-align: right; font-variant-numeric: tabular-nums; }
+.scores .method { white-space: normal; min-width: 150px; }  /* long names wrap on narrow screens */
+
 /* Thumbnails of the index page */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
 .card { display: block; background: #fcfcfb; border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 6px;

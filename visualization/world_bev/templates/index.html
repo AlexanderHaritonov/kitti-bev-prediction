@@ -1,7 +1,10 @@
 {% extends "base.html" %}
 {% block title %}KITTI BEV Predictions{% endblock %}
 {% block body %}
+<div class="site-head">
 <h1>KITTI BEV Predictions</h1>
+<a href="about.html">About</a>
+</div>
 <p>Car tracks from KITTI raw drives, seen from above, with predicted paths. A click opens the frame with the most turning cars.</p>
 <div class="grid">
 {% for card in cards %}
