@@ -83,6 +83,7 @@ If data is good, Capstone should be considered successful even if training does 
             - Pick randomly some samples. Plot each. In that car’s frame, facing +x.
             - Overlay samples with similar past positions. Take 1 randomly, find k most similar samples. Their mean and spread are the kNN baseline.
     - **Error against horizon:** one curve per baseline. Parked, moving and turning cars, and labeled cars and the ego car, separately.
+        - 2026-12-06: done for constant velocity and Kalman. Once the UKF (turn rate model) is implemented, add it to these plots.
 
     > **Comment** on "find k most similar samples":
     > 2026-11-11: exclude the query car's own track (or drive) from the neighbours, here and in the kNN baseline.
