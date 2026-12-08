@@ -13,7 +13,7 @@
 // A change to a frame moves the view to its ego car, the zoom stays. "Whole drive" keeps the view.
 // Prediction method selector: one group per frame and predictor, the same area too; the rules in the page head hide the others.
 // Info panel: a click on a car's box shows the car's info next to the map.
-// On wide screens a frame opens with the info of its ego car.
+// While no car is shown, the panel shows the guide (car_info.html).
 var SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 var PIXELS_BETWEEN_TICKS = 80;  // smallest distance between two ticks on screen
 var TICK_LENGTH = 5;
@@ -324,7 +324,6 @@ if (modeSelect !== null) {
             setEgo(modeSelect.options[modeSelect.selectedIndex]);
             centreOnEgo();
         }
-        showEgoInfo();
     });
 }
 
@@ -346,7 +345,6 @@ var carPanel = document.querySelector(".car-panel");
 var carInfoBlocks = carPanel.querySelectorAll(".car-info");
 var closeButtons = carPanel.querySelectorAll(".car-close");
 var tapHint = document.querySelector(".tap-hint");  // removed at the first click on a car
-var narrowScreen = window.matchMedia("(max-width: 700px)");  // as in style.css: the panel lies over the map
 var selectedBox = null;
 var pressX = 0;
 var pressY = 0;
@@ -382,18 +380,6 @@ function showCarInfo(box) {
     carPanel.scrollTop = 0;
     box.classList.add("selected");
     selectedBox = box;
-}
-
-// The info of the ego car at the selected frame. Only on wide screens: on narrow ones the panel hides half the map.
-// Nothing in drive mode or without an ego car at the frame.
-function showEgoInfo() {
-    if (narrowScreen.matches || modeSelect === null || modeSelect.value === "drive") {
-        return;
-    }
-    var box = document.getElementById("car_frame_" + modeSelect.value + "_ego");
-    if (box !== null) {
-        showCarInfo(box);
-    }
 }
 
 map.addEventListener("pointerdown", function (event) {
@@ -432,5 +418,3 @@ document.addEventListener("keydown", function (event) {
         closeCarInfo();
     }
 });
-
-showEgoInfo();

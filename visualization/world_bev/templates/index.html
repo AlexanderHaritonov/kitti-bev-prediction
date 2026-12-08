@@ -1,11 +1,27 @@
 {% extends "base.html" %}
+{% from "intro.html" import intro, kalman %}
 {% block title %}KITTI BEV Predictions{% endblock %}
 {% block body %}
 <div class="site-head">
 <h1>KITTI BEV Predictions</h1>
-<a href="about.html">About</a>
+<a class="button-link" href="about.html">About</a>
 </div>
-<p>Car tracks from KITTI raw drives, seen from above, with predicted paths. A click opens the frame with the most turning cars.</p>
+{# the intro and the result on the left, the Kalman filter in a box on the right #}
+<div class="intro">
+<div>
+{{ intro() }}
+{% if headline is not none %}
+<p>On the test drive{{ "" if headline.test_drive_count == 1 else "s" }}, after {{ "%.2f" | format(headline.seconds_ahead) }}&nbsp;s
+the predicted position of a moving car is on average <b>{{ "%.2f" | format(headline.kalman_fde) }}&nbsp;m</b> off with the Kalman filter,
+and <b>{{ "%.2f" | format(headline.constant_velocity_fde) }}&nbsp;m</b> with constant velocity ({{ headline.prediction_count }} predictions).</p>
+{% endif %}
+</div>
+<div class="kalman-box">
+<h2>How a Kalman filter works</h2>
+{{ kalman() }}
+</div>
+</div>
+<p>A click on a drive opens the frame with the most turning cars.</p>
 <div class="grid">
 {% for card in cards %}
 <a class="card" href="drives/{{ card.file_name }}.html">

@@ -57,7 +57,7 @@
 {% endfor %}
 </select></label></span></h1>
 {% endif %}
-<span class="head-links"><a href="../about.html">About</a> · <a href="../index.html">All drives</a></span>
+<span class="head-links"><a class="button-link" href="../about.html">About</a> <a href="../index.html">All drives</a></span>
 </div>
 <div class="drive-only">{{ legend(drive_legend_entries, swatch_width, swatch_height) }}</div>
 {% if first_frame is not none %}
@@ -90,6 +90,7 @@
   {% endif %}
 </div>
 </div>
+<p><a href="../about.html">More</a></p>
 <script src="{{ svg_pan_zoom_url }}"></script>
 <script src="../map_zoom.js"></script>
 {% endblock %}

@@ -1,0 +1,28 @@
+{# Texts on several pages: the intro of the site and the Kalman filter. #}
+{# Each page writes its own heading before kalman(). #}
+
+{# the first paragraph is the lead: larger and darker (style.css) #}
+{% macro intro() %}
+<p class="lead">This site visualizes data derived from the KITTI dataset, created with the goal to train and evaluate models for car trajectory predictions in bird's-eye view (BEV).
+It shows car tracks in BEV and predictions of where each car will be next.</p>
+<p>The predictions here are baselines: what a model trained on this data has to beat.
+A Kalman filter needs no training, only a few noise values, and besides the predicted position μ it gives its uncertainty σ.</p>
+{% endmacro %}
+
+{% macro kalman() %}
+<div class="kalman">
+<p>As input it gets:</p>
+<ul>
+<li>the estimate of the previous state and its covariance matrix</li>
+<li>the model: how the state changes over time</li>
+<li>a new measurement, if there is one</li>
+</ul>
+<p>It works in two steps:</p>
+<ol>
+<li>Prediction: we run the previous estimate through the model and add the model noise to the covariance.</li>
+<li>Correction: we move the prediction toward the measurement. How far depends on the measurement noise.</li>
+</ol>
+<p>As output we get a new estimate and a new covariance matrix.</p>
+<p>If there is no measurement, step 2 is skipped, and the result is a pure <b>prediction</b>.</p>
+</div>
+{% endmacro %}

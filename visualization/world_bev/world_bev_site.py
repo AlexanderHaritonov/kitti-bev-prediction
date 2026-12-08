@@ -1,5 +1,7 @@
 """Static website of the world BEV maps: an index page with one thumbnail per drive, and one page per drive.
 
+The index page also has the intro, the Kalman filter (templates/intro.html) and a headline result.
+
 A drive page shows the map, zoomable (svg-pan-zoom). A selector on the page shows the map
 in one of its modes: the whole drive, or one frame with the predictions made at that frame.
 In frame mode a selector "Prediction method" shows the predictions of one predictor (--predictors).
@@ -271,6 +273,16 @@ class DriveCard:
     frame_count: int
     thumbnail_width: int  # px
     thumbnail_height: int  # px
+
+
+@dataclass
+class Headline:
+    """The result on the index page: the FDE of the moving samples of the test split."""
+    test_drive_count: int
+    seconds_ahead: float  # of the last output step
+    kalman_fde: float  # m
+    constant_velocity_fde: float  # m
+    prediction_count: int  # moving samples
 
 
 @dataclass
@@ -732,10 +744,32 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                      thumbnail_height=thumbnail_height)
 
 
-def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], out_dir: str):
+def headline(drives: list[str], samples: Samples, predictions_by_predictor: dict[str, Predictions],
+             predictors: list[str]) -> Headline | None:
+    """samples and predictions_by_predictor: of the test split.
+    None if kalman or constant_velocity is not among the predictors."""
+    if "kalman" not in predictors or "constant_velocity" not in predictors:
+        return None
+    test_drive_count = 0
+    for drive in drives:
+        if world_bev.split_of_drive(drive) == "test":
+            test_drive_count += 1
+    moving = sample_groups(samples)["moving"]
+    future_xy = samples.future[moving, :, :2]
+    return Headline(test_drive_count=test_drive_count,
+                    seconds_ahead=samples.future.shape[1] * samples.seconds_per_step,
+                    kalman_fde=final_displacement_error(predictions_by_predictor["kalman"].mu[moving], future_xy),
+                    constant_velocity_fde=final_displacement_error(
+                        predictions_by_predictor["constant_velocity"].mu[moving], future_xy),
+                    prediction_count=int(moving.sum()))
+
+
+def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], headline_result: Headline | None,
+                     out_dir: str):
+    """The index page: the intro, the headline result, the Kalman filter, the thumbnails."""
     index_path = os.path.join(out_dir, "index.html")
     with open(index_path, "w") as f:
-        f.write(index_template.render(root="", cards=cards))
+        f.write(index_template.render(root="", cards=cards, headline=headline_result))
     print(f"wrote {index_path} and {len(cards)} drive pages")
 
 
@@ -757,7 +791,8 @@ def main():
                                 args.predictors, chart_predictor_entries,
                                 environment.get_template("drive.html"), args.out_dir)
         cards.append(card)
-    write_index_page(environment.get_template("index.html"), cards, args.out_dir)
+    headline_result = headline(drives, samples_by_split["test"], predictions_by_split["test"], args.predictors)
+    write_index_page(environment.get_template("index.html"), cards, headline_result, args.out_dir)
     write_about_page(environment.get_template("about.html"), drives, samples_by_split, predictions_by_split,
                      args.predictors, chart_predictor_entries, args.out_dir)
 

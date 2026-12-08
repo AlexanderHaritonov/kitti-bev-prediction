@@ -1,9 +1,10 @@
 {# Info panel of a drive page, next to the map. One hidden block per parked car, id car_info_<key>, #}
 {# and per frame one per ego and moving car, id car_info_<frame>_<key>. #}
-{# map_zoom.js shows the block of the car whose box is clicked on the map; on wide screens first the ego car's at the frame. #}
+{# map_zoom.js shows the block of the car whose box is clicked on the map. While no car is shown: the guide. #}
 {# Data: CarPanels in world_bev_site.py. #}
 {# &nbsp; between a number and its unit; span.nowrap: a group that goes to the next line as a whole. #}
 {% from "legend.html" import swatch, legend %}
+{% from "intro.html" import intro, kalman %}
 
 {% macro car_head(car, title) %}
 <div class="car-head">
@@ -24,7 +25,13 @@
 {%- endmacro %}
 
 <aside class="car-panel">
-<p class="car-panel-empty hint">Click a car's box for its details.</p>
+<div class="car-panel-guide">
+<p class="hint">Click a car's box for its details, for example the box labelled <i>ego</i>.</p>
+{{ intro() }}
+<h3>How a Kalman filter works</h3>
+{{ kalman() }}
+<p><a href="../about.html">More</a></p>
+</div>
 
 {% for car in car_panels.parked %}
 <section class="car-info" id="car_info_{{ car.key }}" hidden>
