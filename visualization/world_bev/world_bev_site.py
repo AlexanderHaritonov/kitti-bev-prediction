@@ -8,7 +8,7 @@ In frame mode a selector "Prediction method" shows the predictions of one predic
 The frames: first the one with the most turning samples (then the most samples, then the earliest),
 then up to MAX_ADDITIONAL_FRAMES more with at least MIN_MOVING_CARS moving cars, spread over the drive.
 A click on a car's box shows its info next to the map: for a parked car its jitter around the mean, for the ego car
-and the moving cars at the frame their motion and the scores of each predictor (car_info.py).
+and the moving cars at the frame their motion and the scores of each predictor (car_info.py). Until then the panel shows the intro.
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
 Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
 The About page explains the data, the prediction methods and the scores, with a table of the scores per split and group,

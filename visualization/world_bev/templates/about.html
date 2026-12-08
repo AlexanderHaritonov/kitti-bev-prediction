@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% from "legend.html" import legend %}
-{# About page: the intro and Thanks, always open, then the data, the prediction methods, the scores, a table per split #}
+{# About page: what the page holds and Thanks, always open (the intro is on the index page), then the data, the prediction methods, the scores, a table per split #}
 {# and the error charts per split and group, each a collapsible section (details), closed. Credits at the end, always open. #}
 {# Data: write_about_page() in world_bev_site.py. #}
 {% block title %}About: KITTI BEV Predictions{% endblock %}
@@ -12,8 +12,8 @@
 <a href="index.html">All drives</a>
 </div>
 <div class="about">
-<p>This site visualizes data derived from the KITTI dataset, created with the goal to train and evaluate models for car trajectory predictions in Bird-Eye-View.
-It shows car tracks in BEV and predictions where each car to be next.</p>
+<p>Details on the data, the samples, the prediction methods and the scores.
+A short overview is on the <a href="index.html">home page</a>.</p>
 
 <h2 id="thanks">Thanks</h2>
 <p>This is my capstone project for the 3D Ascension course by Jeremy Cohen at
