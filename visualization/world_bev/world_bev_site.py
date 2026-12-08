@@ -766,7 +766,7 @@ def headline(drives: list[str], samples: Samples, predictions_by_predictor: dict
 
 def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], headline_result: Headline | None,
                      out_dir: str):
-    """The index page: the intro, the headline result, the Kalman filter, the thumbnails."""
+    """The index page: the intro (with the Kalman filter), the headline result, the thumbnails."""
     index_path = os.path.join(out_dir, "index.html")
     with open(index_path, "w") as f:
         f.write(index_template.render(root="", cards=cards, headline=headline_result))

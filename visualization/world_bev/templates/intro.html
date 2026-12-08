@@ -1,17 +1,13 @@
-{# Texts on several pages: the intro of the site and the Kalman filter. #}
-{# Each page writes its own heading before kalman(). #}
+{# The intro of the site, on several pages: short items, each with a bold label. #}
+{# .lead: larger and darker (style.css) #}
 
-{# the first paragraph is the lead: larger and darker (style.css) #}
 {% macro intro() %}
-<p class="lead">This site visualizes data derived from the KITTI dataset, created with the goal to train and evaluate models for car trajectory predictions in bird's-eye view (BEV).
-It shows car tracks in BEV and predictions of where each car will be next.</p>
-<p>The predictions here are baselines: what a model trained on this data has to beat.
-A Kalman filter needs no training, only a few noise values, and besides the predicted position μ it gives its uncertainty σ.</p>
-{% endmacro %}
-
-{% macro kalman() %}
-<div class="kalman">
-<p>As input it gets:</p>
+<p class="lead"><b>What:</b> car tracks from the KITTI dataset in bird's-eye view (BEV), and predictions of where each car will be next.</p>
+<p class="lead"><b>Why:</b> to train and evaluate models for car trajectory prediction.</p>
+<p class="lead"><b>Predictions:</b> baselines, what a trained model has to beat.</p>
+<div class="lead kalman">
+<p><b>Kalman filter as baseline:</b> as input it gets:</p>
+<div class="kalman-body">
 <ul>
 <li>the estimate of the previous state and its covariance matrix</li>
 <li>the model: how the state changes over time</li>
@@ -24,5 +20,6 @@ A Kalman filter needs no training, only a few noise values, and besides the pred
 </ol>
 <p>As output we get a new estimate and a new covariance matrix.</p>
 <p>If there is no measurement, step 2 is skipped, and the result is a pure <b>prediction</b>.</p>
+</div>
 </div>
 {% endmacro %}

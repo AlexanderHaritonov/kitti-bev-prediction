@@ -12,11 +12,15 @@ a { color: #2a78d6; }
 .button-link { display: inline-block; padding: 2px 12px; border: 1px solid #2a78d6; border-radius: 4px;
                background: #fcfcfb; font-weight: 600; text-decoration: none; }
 .button-link:hover { background: #2a78d6; color: #fcfcfb; }
-/* Intro (intro.html): the first paragraph larger and darker, so that it is read first */
-.lead { font-size: 17px; color: #0b0b0b; }
+/* Intro (intro.html): its items larger and darker, so that they are read first */
+.lead { font-size: 17px; color: #0b0b0b; margin: 6px 0; }
+.lead p, .lead li { color: #0b0b0b; }
 .car-panel .lead { font-size: 15px; }
-/* Kalman filter text (intro.html): lists close to the text */
+/* Kalman filter text (intro.html): lists close to the text; the text after the label indented, */
+/* smaller in the car panel so that the intro fits next to the map */
 .kalman ul, .kalman ol { margin: 4px 0; padding-left: 22px; }
+.kalman-body { margin-left: 20px; }
+.car-panel .kalman-body { font-size: 13px; }
 
 /* Legend of a drive page */
 /* always one line: on a narrow screen it scrolls sideways */
@@ -158,15 +162,8 @@ abbr[title] { cursor: help; }
   .horizon-charts { grid-template-columns: 1fr; }
 }
 
-/* Index page: the intro and the result on the left, the Kalman filter in a smaller box on the right; */
-/* one column on narrow screens */
-.intro { display: grid; grid-template-columns: 3fr 2fr; gap: 16px 32px; align-items: start; margin: 8px 0 16px; }
-.kalman-box { font-size: 13px; background: #fcfcfb; border: 1px solid rgba(11, 11, 11, 0.10); border-radius: 6px;
-              padding: 10px 14px; }
-.kalman-box h2 { font-size: 15px; margin: 0 0 4px; }
-@media (max-width: 700px) {
-  .intro { grid-template-columns: 1fr; }
-}
+/* Index page: the intro and the result, one column */
+.intro { max-width: 760px; margin: 8px 0 16px; }
 
 /* Thumbnails of the index page */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; margin-top: 16px; }
