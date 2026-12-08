@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% from "legend.html" import legend %}
 {% block title %}{{ label }}: KITTI BEV Predictions{% endblock %}
+{% block body_class %}drive-body{% endblock %}  {# style.css: the page and the footer fill the window #}
 {% block head %}
 {# rules per frame and predictor: style.css cannot match data-frame and data-predictor to the group ids or classes #}
 {# hide the other frames' groups and texts and the other predictors' groups, mark the selected predictor's scores #}
@@ -83,14 +84,14 @@
 <div class="below-map">
   <span class="hint">Mouse wheel or the buttons zoom, dragging pans, double click zooms in, Reset shows the whole drive.
   A click on a car shows its details.</span>
-  {% if summary.parked_count == 0 %}
-  <span class="hint">No parked cars</span>
-  {% else %}
-  <span class="hint">Parked cars: {{ summary.dot_count }} of {{ summary.parked_count }} under {{ dot_rms }} m RMS</span>
-  {% endif %}
+  <span class="hint">
+  {%- if summary.parked_count == 0 %}No parked cars
+  {%- else %}Parked cars: {{ summary.dot_count }} of {{ summary.parked_count }} under {{ dot_rms }} m RMS{% endif %} ·
+  <a href="../about.html">More</a></span>
 </div>
 </div>
-<p><a href="../about.html">More</a></p>
+{% endblock %}
+{% block scripts %}
 <script src="{{ svg_pan_zoom_url }}"></script>
 <script src="../map_zoom.js"></script>
 {% endblock %}

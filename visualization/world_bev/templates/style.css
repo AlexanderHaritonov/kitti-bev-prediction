@@ -15,7 +15,7 @@ a { color: #2a78d6; }
 /* Intro (intro.html): its items larger and darker, so that they are read first */
 .lead { font-size: 17px; color: #0b0b0b; margin: 6px 0; }
 .lead p, .lead li { color: #0b0b0b; }
-.car-panel .lead { font-size: 15px; }
+.car-panel .lead { font-size: 14px; }
 /* Kalman filter text (intro.html): lists close to the text; the text after the label indented, */
 /* smaller in the car panel so that the intro fits next to the map */
 .kalman ul, .kalman ol { margin: 4px 0; padding-left: 22px; }
@@ -44,13 +44,15 @@ a { color: #2a78d6; }
 /* the box whose info is shown: a stronger fill and a thick outline */
 #map svg g.selected path { fill-opacity: 0.5 !important; stroke-width: 3px !important; }
 
-/* Top of a drive page: fills the window (minus the body padding), the map takes the height left */
-.map-page { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+/* Drive page: the page and the footer fill the window (minus the body padding), the map takes the height left */
+.drive-body main { min-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.drive-body .site-footer { margin-top: 8px; }
+.map-page { flex: 1 0 auto; display: flex; flex-direction: column; }
 /* heading with the mode selector on the left, "About" and "All drives" on the right */
 .page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0 16px; }
 .head-links { display: inline-flex; align-items: baseline; gap: 14px; }
 /* Drive page title: drive name, vehicle count, "Prediction method:", or the text of a drive without samples */
-.page-head h1 { font-size: 16px; font-weight: 600; }
+.page-head h1 { font-size: 16px; font-weight: 600; min-width: 0; }  /* min-width 0: may get narrower than the selectors */
 
 /* Map modes: data-mode on .map-page is "drive" or "frame". The map SVG has the group axes_drive, */
 /* and per frame axes_frame_<frame> and one group per predictor (axes_predictions_<frame>_<predictor>), */
@@ -61,7 +63,9 @@ a { color: #2a78d6; }
 /* Mode selector: the drive name and the vehicle count above the selector; the selector keeps its own width */
 .mode-select { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-right: 6px; }
 /* Prediction method: after the vehicle count, the label above the selector */
-.predictor-select { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 6px; }
+.predictor-select { display: inline-flex; flex-direction: column; gap: 2px; margin: 0 6px; max-width: 100%; }
+/* on narrow screens: not wider than the line, a long name is cut; the open list shows it whole */
+.predictor-select select { max-width: 100%; }
 /* both selectors dark, their lists light */
 .mode-select select, .predictor-select select { font: inherit; font-size: 16px; font-weight: 400; padding: 2px 6px;
     cursor: pointer; border: 1px solid #52514e; border-radius: 4px; background: #52514e; color: #fcfcfb; }
@@ -120,7 +124,8 @@ a { color: #2a78d6; }
   .car-panel { position: fixed; left: 0; right: 0; bottom: 0; max-height: 50vh; z-index: 10; padding: 8px 16px;
                background: #f9f9f7; border-top: 1px solid #c3c2b7; box-shadow: 0 -2px 8px rgba(11, 11, 11, 0.15); }
   .car-panel:not(.open) { display: none; }
-}.below-map { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 4px 0;
+}
+.below-map { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 16px; margin: 4px 0;
              font-size: 13px; }
 
 /* Links in the car panel: the scores' short definitions on hover, the long ones on the About page */

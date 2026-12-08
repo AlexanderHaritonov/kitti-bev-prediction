@@ -27,8 +27,7 @@
 <aside class="car-panel">
 <div class="car-panel-guide">
 <p class="hint">Click a car's box for its details, for example the box labelled <i>ego</i>.</p>
-{{ intro() }}
-<p><a href="../about.html">More</a></p>
+{{ intro(input_steps, output_steps, past_seconds, future_seconds) }}
 </div>
 
 {% for car in car_panels.parked %}

@@ -282,7 +282,7 @@ class Headline:
     seconds_ahead: float  # of the last output step
     kalman_fde: float  # m
     constant_velocity_fde: float  # m
-    prediction_count: int  # moving samples
+    sample_count: int  # moving samples
 
 
 @dataclass
@@ -699,6 +699,8 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
     map_svg = world_bev.site_map_svg(tracks, frames, predictions_world_by_frame)
     dot_step = world_bev.median_dot_step(tracks)
     panels = car_panels(tracks, drive, frames, samples, predictions_by_predictor)
+    input_steps = samples.past.shape[1]
+    output_steps = samples.future.shape[1]
 
     page = drive_template.render(root="../",
                                  label=drive_label(drive),
@@ -710,8 +712,12 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                                  predictors_without_sigma=predictors_without_sigma(predictions_by_predictor,
                                                                                    predictors),
                                  drive_legend_entries=drive_legend_entries(),
-                                 frame_legend_entries=frame_legend_entries(with_sigma, samples.future.shape[1],
+                                 frame_legend_entries=frame_legend_entries(with_sigma, output_steps,
                                                                            samples.seconds_per_step),
+                                 input_steps=input_steps,  # for the intro in the panel
+                                 output_steps=output_steps,
+                                 past_seconds=(input_steps - 1) * samples.seconds_per_step,
+                                 future_seconds=output_steps * samples.seconds_per_step,
                                  swatch_width=SWATCH_WIDTH,
                                  swatch_height=SWATCH_HEIGHT,
                                  map_svg=inline_svg(map_svg.svg),
@@ -761,15 +767,24 @@ def headline(drives: list[str], samples: Samples, predictions_by_predictor: dict
                     kalman_fde=final_displacement_error(predictions_by_predictor["kalman"].mu[moving], future_xy),
                     constant_velocity_fde=final_displacement_error(
                         predictions_by_predictor["constant_velocity"].mu[moving], future_xy),
-                    prediction_count=int(moving.sum()))
+                    sample_count=int(moving.sum()))
 
 
 def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], headline_result: Headline | None,
-                     out_dir: str):
-    """The index page: the intro (with the Kalman filter), the headline result, the thumbnails."""
+                     samples: Samples, out_dir: str):
+    """The index page: the intro (with the Kalman filter), the headline result, the thumbnails.
+    samples: for the steps of a sample in the intro, any split."""
+    input_steps = samples.past.shape[1]
+    output_steps = samples.future.shape[1]
     index_path = os.path.join(out_dir, "index.html")
     with open(index_path, "w") as f:
-        f.write(index_template.render(root="", cards=cards, headline=headline_result))
+        f.write(index_template.render(root="",
+                                      cards=cards,
+                                      headline=headline_result,
+                                      input_steps=input_steps,
+                                      output_steps=output_steps,
+                                      past_seconds=(input_steps - 1) * samples.seconds_per_step,
+                                      future_seconds=output_steps * samples.seconds_per_step))
     print(f"wrote {index_path} and {len(cards)} drive pages")
 
 
@@ -792,7 +807,8 @@ def main():
                                 environment.get_template("drive.html"), args.out_dir)
         cards.append(card)
     headline_result = headline(drives, samples_by_split["test"], predictions_by_split["test"], args.predictors)
-    write_index_page(environment.get_template("index.html"), cards, headline_result, args.out_dir)
+    write_index_page(environment.get_template("index.html"), cards, headline_result, samples_by_split["training"],
+                     args.out_dir)
     write_about_page(environment.get_template("about.html"), drives, samples_by_split, predictions_by_split,
                      args.predictors, chart_predictor_entries, args.out_dir)
 

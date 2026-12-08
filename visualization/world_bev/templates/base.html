@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="{{ root }}style.css">
 {% block head %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
 <main>
 {% block body %}{% endblock %}
 <footer class="site-footer">
@@ -15,8 +15,12 @@
 Capstone project of the 3D Ascension course at <a href="https://www.thinkautonomous.ai/">Think Autonomous</a> ·
 Data: <a href="https://www.cvlibs.net/datasets/kitti/">KITTI</a>,
 <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a> ·
-<a href="https://github.com/AlexanderHaritonov/kitti-bev-prediction">Code on GitHub</a>
+By Alexander Haritonov ·
+<a href="https://github.com/AlexanderHaritonov/kitti-bev-prediction">Code on GitHub</a> ·
+<a href="https://www.linkedin.com/in/alexanderharitonov/">LinkedIn</a>
 </footer>
 </main>
+{# after the footer: the drive page's map sizes need the whole page #}
+{% block scripts %}{% endblock %}
 </body>
 </html>
