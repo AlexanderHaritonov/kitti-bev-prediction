@@ -16,22 +16,10 @@ a { color: #2a78d6; }
 .lead { font-size: 17px; color: #0b0b0b; margin: 6px 0; }
 .lead p, .lead li { color: #0b0b0b; }
 .car-panel .lead { font-size: 14px; }
-/* List of baselines: close to the text. Two items are buttons that look like links */
+/* List of baselines: close to the text. The items are buttons that look like links, they open the popups (popup.css) */
 .baselines { margin: 2px 0; padding-left: 22px; }
 .link-button { font: inherit; color: #2a78d6; background: none; border: none; padding: 0; text-align: left;
                text-decoration: underline; cursor: pointer; }
-/* Popups of the baselines (intro.html): over the page. Own font size: on a drive page they lie inside the car panel. */
-/* No padding on the dialog itself: a click on it is a click outside the content */
-.popup { max-width: min(640px, calc(100% - 32px)); padding: 0; border: 1px solid #c3c2b7; border-radius: 6px;
-         background: #fcfcfb; color: #0b0b0b; font-size: 16px; }
-.popup::backdrop { background: rgba(11, 11, 11, 0.4); }
-.popup p, .popup li { color: #0b0b0b; }
-.popup-content { padding: 12px 16px 16px 20px; }
-.popup-head { display: flex; align-items: flex-start; gap: 12px; }
-.popup-head p { flex: 1; }
-/* lists close to the text; the text after the label indented */
-.popup ul, .popup ol { margin: 4px 0; padding-left: 22px; }
-.popup-body { margin-left: 20px; }
 
 /* Legend of a drive page */
 /* always one line: on a narrow screen it scrolls sideways */
@@ -122,7 +110,7 @@ a { color: #2a78d6; }
 .car-panel h3 { font-size: 13px; margin: 12px 0 2px; }
 .car-head { display: flex; align-items: center; gap: 8px; }
 .car-head h2 { flex: 1; font-size: 16px; margin: 0; }
-.car-close, .popup-close { font: inherit; font-size: 18px; line-height: 1; padding: 2px 8px; cursor: pointer;
+.car-close { font: inherit; font-size: 18px; line-height: 1; padding: 2px 8px; cursor: pointer;
              border: 1px solid #c3c2b7; border-radius: 4px; background: #fcfcfb; color: #52514e; }
 .car-panel .legend { margin: 4px 0; font-size: 12px; }
 /* the selected predictor's scores: border and background from the rules in the page head */

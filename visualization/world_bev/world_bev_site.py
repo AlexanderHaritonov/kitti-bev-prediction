@@ -10,11 +10,11 @@ then up to MAX_ADDITIONAL_FRAMES more with at least MIN_MOVING_CARS moving cars,
 A click on a car's box shows its info next to the map: for a parked car its jitter around the mean, for the ego car
 and the moving cars at the frame their motion and the scores of each predictor (car_info.py). Until then the panel shows the intro.
 The legend and all text are HTML. The SVGs and thumbnails come from plot_world_bev.py.
-Pages come from the Jinja templates in templates/; style.css and map_zoom.js are copied as they are.
+Pages come from the Jinja templates in templates/; the CSS files and map_zoom.js are copied as they are (STATIC_FILES).
 The About page explains the data, the prediction methods and the scores, with a table of the scores per split and group,
 and a chart per group of the mean error at each output step (error against horizon).
 
-Output: site/world_bev/: index.html, about.html, style.css, map_zoom.js, drives/drive_<number>.html, thumbnails/drive_<number>.png
+Output: site/world_bev/: index.html, about.html, style.css, popup.css, popup_kalman.css, map_zoom.js, drives/drive_<number>.html, thumbnails/drive_<number>.png
 Upload: wrangler pages deploy site (this site is then under /world_bev/)
 Reads samples/vehicle_poses_world.csv, samples/samples_<split>.npz and predictions/<predictor>_<split>.npz.
 """
@@ -43,7 +43,7 @@ from evaluation.metrics import (MOVING_DISPLACEMENT_THRESHOLD, TURN_YAW_CHANGE_T
 PROJECT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SITE_DIR = os.path.join(PROJECT_DIR, "site", "world_bev")
 TEMPLATES_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates")
-STATIC_FILES = ["style.css", "map_zoom.js"]  # copied from TEMPLATES_DIR into the site as they are
+STATIC_FILES = ["style.css", "popup.css", "popup_kalman.css", "map_zoom.js"]  # copied from TEMPLATES_DIR into the site as they are
 SVG_PAN_ZOOM_URL = "https://cdn.jsdelivr.net/npm/svg-pan-zoom@3.6.1/dist/svg-pan-zoom.min.js"
 DEFAULT_PREDICTORS = ["kalman", "kalman_speed", "constant_velocity"]
 PREDICTOR_NAMES = {  # predictor -> name in the "Prediction method" selector
@@ -625,7 +625,7 @@ def read_samples_and_predictions(predictors: list[str]) -> tuple[dict[str, Sampl
 
 
 def prepare_site_folder(out_dir: str):
-    """The folders of the site, with style.css and map_zoom.js."""
+    """The folders of the site, with the files of STATIC_FILES."""
     os.makedirs(os.path.join(out_dir, "drives"), exist_ok=True)
     os.makedirs(os.path.join(out_dir, "thumbnails"), exist_ok=True)
     for filename in STATIC_FILES:

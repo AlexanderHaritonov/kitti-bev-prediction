@@ -1,0 +1,22 @@
+/* Rules of all popups of the baselines (popup_*.html), opened from the intro (intro.html). */
+/* Own font size: on a drive page they lie inside the car panel. */
+/* No padding on the dialog itself: a click on it is a click outside the content */
+.popup { max-width: min(640px, calc(100% - 32px)); padding: 0; border: 1px solid #c3c2b7; border-radius: 6px;
+         background: #fcfcfb; color: #0b0b0b; font-size: 16px; }
+.popup::backdrop { background: rgba(11, 11, 11, 0.4); }
+.popup p, .popup li { color: #0b0b0b; }
+.popup-content { padding: 12px 16px 16px 20px; }
+/* the label on the left, the close button on the right; the button as the car panel's .car-close */
+.popup-head { display: flex; align-items: flex-start; gap: 12px; }
+.popup-head p { flex: 1; }
+.popup-close { font: inherit; font-size: 18px; line-height: 1; padding: 2px 8px; cursor: pointer;
+               border: 1px solid #c3c2b7; border-radius: 4px; background: #fcfcfb; color: #52514e; }
+/* lists close to the text; the text after the label indented */
+.popup ul, .popup ol { margin: 4px 0; padding-left: 22px; }
+.popup-body { margin-left: 20px; }
+/* a line between parts of the body, as the footer's line */
+.popup hr { margin: 10px 0; border: none; border-top: 1px solid #d5d3cc; }
+/* footer: the symbols and their definitions, in two columns, under a line */
+.popup-footer { margin-top: 12px; padding-top: 8px; border-top: 1px solid #d5d3cc; font-size: 14px; }
+.popup-footer dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; margin: 0; }
+.popup-footer dt, .popup-footer dd { margin: 0; color: #0b0b0b; }

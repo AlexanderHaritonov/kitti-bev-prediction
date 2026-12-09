@@ -1,0 +1,79 @@
+{# Popup of the Kalman filter baseline, opened from the intro (intro.html). #}
+{# Both variants: fixed process variance (evaluation/kalman.py, evaluation/kalman_baseline.py), #}
+{# and speed-dependent process variance after t (evaluation/kalman_speed_baseline.py). #}
+{# Rules: popup.css, popup_kalman.css (.matrix). The form closes the popup without script #}
+
+{% macro kalman_popup(input_steps, output_steps, seconds_per_step) %}
+<dialog class="popup" id="kalman-popup" aria-label="Kalman filter as baseline">
+<div class="popup-content">
+<div class="popup-head">
+<p><b>Kalman filter as baseline</b></p>
+<form method="dialog"><button class="popup-close" aria-label="Close">×</button></form>
+</div>
+<div class="popup-body">
+<p>As input it gets:</p>
+<ul>
+<li>The estimate of the previous state:
+<b><i>x</i></b>&nbsp;=&nbsp;(<i>p</i><sub>x</sub>,&nbsp;<i>p</i><sub>y</sub>,&nbsp;<i>v</i><sub>x</sub>,&nbsp;<i>v</i><sub>y</sub>),
+the position in&nbsp;m and the velocity in&nbsp;m per step, x forward and y sideways in the car's frame at t.</li>
+<li>Its covariance matrix: <i>P</i>, 4&nbsp;×&nbsp;4, says how unsure the estimate is.</li>
+<li>the model: how the state changes over time
+<p class="formula"><i>F</i> = <span class="matrix" style="grid-template-columns: repeat(4, auto)">
+<span>1</span><span>0</span><span>1</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>1</span>
+<span>0</span><span>0</span><span>1</span><span>0</span>
+<span>0</span><span>0</span><span>0</span><span>1</span>
+</span></p></li>
+<li>The model noise: small random acceleration in each step.
+<p class="formula"><i>Q</i> = <span class="matrix" style="grid-template-columns: repeat(4, auto)">
+<span><i>q</i><sub>f</sub>/3</span><span>0</span><span><i>q</i><sub>f</sub>/2</span><span>0</span>
+<span>0</span><span><i>q</i><sub>s</sub>/3</span><span>0</span><span><i>q</i><sub>s</sub>/2</span>
+<span><i>q</i><sub>f</sub>/2</span><span>0</span><span><i>q</i><sub>f</sub></span><span>0</span>
+<span>0</span><span><i>q</i><sub>s</sub>/2</span><span>0</span><span><i>q</i><sub>s</sub></span>
+</span></p>
+Picked by a grid search for the lowest NLL.</li>
+<li>a new measurement <b><i>z</i></b>&nbsp;=&nbsp;(<i>p</i><sub>x</sub>,&nbsp;<i>p</i><sub>y</sub>), with the measurement noise <i>R</i>&nbsp;=&nbsp;<i>r</i>&nbsp;<i>I</i>.
+<p class="formula"><i>H</i> = <span class="matrix" style="grid-template-columns: repeat(4, auto)">
+<span>1</span><span>0</span><span>0</span><span>0</span>
+<span>0</span><span>1</span><span>0</span><span>0</span>
+</span></p></li>
+</ul>
+<hr>
+<p><b>The Kalman filter works in two steps:</b></p>
+<ol>
+<li><b>Prediction:</b> we run the previous estimate through the model and add the model noise to the covariance.
+<p class="formula"><b><i>x</i></b><sup>−</sup> = <i>F</i>&nbsp;<b><i>x</i></b>, &nbsp;&nbsp;
+<i>P</i><sup>−</sup> = <i>F</i>&nbsp;<i>P</i>&nbsp;<i>F</i><sup>T</sup> + <i>Q</i></p></li>
+<li><b>Correction:</b> we move the prediction toward the measurement.
+<p class="formula"><i>K</i> = <i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup>&nbsp;(<i>H</i>&nbsp;<i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup> + <i>R</i>)<sup>−1</sup></p>
+<p class="formula"><b><i>x</i></b> = <b><i>x</i></b><sup>−</sup> + <i>K</i>&nbsp;(<b><i>z</i></b> − <i>H</i>&nbsp;<b><i>x</i></b><sup>−</sup>), &nbsp;&nbsp;
+<i>P</i> = (<i>I</i> − <i>K</i>&nbsp;<i>H</i>)&nbsp;<i>P</i><sup>−</sup></p>
+<i>K</i> is the Kalman gain.</li>
+</ol>
+<p>As output we get a new estimate and a new covariance matrix.</p>
+<p><b>If there is no measurement, the result is a pure prediction</b>.</p>
+<hr>
+<p>In this baseline the filter starts from the first two input positions and does both steps for each of the other {{ input_steps - 2 }}, up to t.
+Then it does only step 1, {{ output_steps }} times. At each of these steps μ is the position in <b><i>x</i></b>, and
+<span class="nowrap">σ<sub>x</sub>&nbsp;=&nbsp;√(<i>P</i><sub>11</sub>&nbsp;+&nbsp;<i>r</i>),</span>
+<span class="nowrap">σ<sub>y</sub>&nbsp;=&nbsp;√(<i>P</i><sub>22</sub>&nbsp;+&nbsp;<i>r</i>):</span>
+<i>r</i> because the true positions are measured too.</p>
+<p>With speed-dependent process variance, these {{ output_steps }} steps use the <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub>
+of the car's speed group at t: standing, slow or fast. Before t, both variants use the same <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub>,
+so μ is the same, only σ differs.</p>
+</div>
+<div class="popup-footer">
+<dl>
+<dt>t</dt><dd>the time of the sample: the moment of the last input position. The prediction starts there.</dd>
+<dt>step</dt><dd>one frame, {{ "%.2f" | format(seconds_per_step) }}&nbsp;s. The velocity is in&nbsp;m per step.</dd>
+<dt><i>q</i><sub>f</sub>, <i>q</i><sub>s</sub></dt><dd>the process variance forward and sideways, in the car's frame at t</dd>
+<dt><i>r</i></dt><dd>the measurement variance, in&nbsp;m²</dd>
+<dt><i>I</i></dt><dd>the identity matrix: 2&nbsp;×&nbsp;2 in <i>R</i>, 4&nbsp;×&nbsp;4 in <i>P</i>&nbsp;=&nbsp;(<i>I</i>&nbsp;−&nbsp;<i>K</i>&nbsp;<i>H</i>)&nbsp;<i>P</i><sup>−</sup></dd>
+<dt><b><i>x</i></b><sup>−</sup>, <i>P</i><sup>−</sup></dt><dd>the prediction: state and covariance before the correction</dd>
+<dt><i>P</i><sub>11</sub>, <i>P</i><sub>22</sub></dt><dd>the variances of <i>p</i><sub>x</sub> and <i>p</i><sub>y</sub>: the first two numbers on the diagonal of <i>P</i></dd>
+<dt>μ, σ</dt><dd>the predicted position and its standard deviation (the uncertainty), for x and y</dd>
+</dl>
+</div>
+</div>
+</dialog>
+{% endmacro %}

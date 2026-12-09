@@ -1,0 +1,40 @@
+{# Popup of the constant velocity baseline (evaluation/constant_baselines.py), opened from the intro (intro.html). #}
+{# Rules: popup.css. The form closes the popup without script #}
+{# velocity_steps: positions in the line fit. seconds_per_step: one frame, for the footer #}
+
+{% macro constant_velocity_popup(velocity_steps, output_steps, seconds_per_step) %}
+<dialog class="popup" id="constant-velocity-popup" aria-label="Constant velocity as baseline">
+<div class="popup-content">
+<div class="popup-head">
+<p><b>Constant velocity as baseline</b></p>
+<form method="dialog"><button class="popup-close" aria-label="Close">×</button></form>
+</div>
+<div class="popup-body">
+<p>As input it gets the last {{ velocity_steps }} positions. Then:</p>
+<ol>
+<li><b>Velocity</b> - the slope of the least-squares line through the positions:
+<p class="formula"><i>v</i> = Σ<sub><i>i</i></sub>&nbsp;(<i>i</i>&nbsp;−&nbsp;<i>ī</i>)&nbsp;(<i>p</i><sub><i>i</i></sub>&nbsp;−&nbsp;<i>p̄</i>)
+&nbsp;/&nbsp;Σ<sub><i>i</i></sub>&nbsp;(<i>i</i>&nbsp;−&nbsp;<i>ī</i>)²</p>
+{% if velocity_steps == 3 %}With 3 positions this is <i>v</i>&nbsp;=&nbsp;(<i>p</i><sub>3</sub>&nbsp;−&nbsp;<i>p</i><sub>1</sub>)&nbsp;/&nbsp;2.{% endif %}</li>
+<li>The line goes through <i>p̄</i> at the middle step, and t is (<i>n</i>&nbsp;−&nbsp;1)&nbsp;/&nbsp;2 steps later:
+<p class="formula"><i>p̂</i> = <i>p̄</i> + <i>v</i>&nbsp;·&nbsp;(<i>n</i>&nbsp;−&nbsp;1)&nbsp;/&nbsp;2</p></li>
+<li><b>Prediction</b> for the steps <i>k</i>&nbsp;=&nbsp;1&nbsp;…&nbsp;{{ output_steps }} after t:
+<p class="formula"><i>μ</i><sub><i>k</i></sub> = <i>p̂</i> + <i>k</i>&nbsp;·&nbsp;<i>v</i></p></li>
+</ol>
+<p>As output we get μ only, no σ: this baseline does not say how sure it is.</p>
+</div>
+<div class="popup-footer">
+<dl>
+<dt>t</dt><dd>the time of the sample: the moment of the last input position. The prediction starts there.</dd>
+<dt><i>n</i></dt><dd>the number of input positions, here {{ velocity_steps }}</dd>
+<dt><i>p</i><sub>1</sub>&nbsp;…&nbsp;<i>p</i><sub><i>n</i></sub></dt><dd>the input positions (x, y in&nbsp;m), one step apart. <i>p</i><sub><i>n</i></sub> is the position at t.</dd>
+<dt><i>i</i></dt><dd>the number of a position, 1&nbsp;…&nbsp;<i>n</i></dd>
+<dt><i>ī</i></dt><dd>the middle step, (<i>n</i>&nbsp;+&nbsp;1)&nbsp;/&nbsp;2</dd>
+<dt><i>p̄</i></dt><dd>the mean of the input positions</dd>
+<dt>step</dt><dd>one frame, {{ "%.2f" | format(seconds_per_step) }}&nbsp;s. So <i>v</i> is in&nbsp;m per step.</dd>
+<dt><i>μ</i><sub><i>k</i></sub></dt><dd>the predicted position <i>k</i> steps after t</dd>
+</dl>
+</div>
+</div>
+</dialog>
+{% endmacro %}

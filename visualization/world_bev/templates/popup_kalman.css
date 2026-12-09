@@ -1,0 +1,4 @@
+/* Rules of the Kalman filter popup only (popup_kalman.html) */
+/* a matrix in a formula: the numbers in a grid, the side borders as brackets. The columns: inline in popup_kalman.html */
+.matrix { display: inline-grid; gap: 0 12px; padding: 0 6px; vertical-align: middle; text-align: center;
+          border-left: 1px solid #0b0b0b; border-right: 1px solid #0b0b0b; border-radius: 6px; }
