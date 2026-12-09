@@ -1,16 +1,58 @@
 {# The intro of the site, on several pages: short items, each with a bold label. #}
 {# .lead: larger and darker (style.css) #}
 {# The steps and seconds of a sample: from world_bev_site.py, as on the About page #}
+{# velocity_steps: positions in the line fit of constant velocity (evaluation/constant_baselines.py) #}
 
-{% macro intro(input_steps, output_steps, past_seconds, future_seconds) %}
+{% macro intro(input_steps, output_steps, past_seconds, future_seconds, velocity_steps) %}
 <p class="lead"><b>What:</b> car tracks from the KITTI dataset in bird's-eye view (BEV), and predictions of where each car will be next.</p>
 <p class="lead"><b>Sample:</b> one car at one moment. Its last {{ input_steps }} positions ({{ "%.2f" | format(past_seconds) }}&nbsp;s) are the input,
 and its next {{ output_steps }} positions ({{ "%.2f" | format(future_seconds) }}&nbsp;s) are the truth the prediction is compared with.</p>
 <p class="lead"><b>Why:</b> to train and evaluate models for car trajectory prediction.</p>
-<p class="lead"><b>Predictions:</b> baselines, what a trained model has to beat.</p>
-<div class="lead kalman">
+{# a button with data-popup opens the popup with that id #}
+<div class="lead">
+<p><b>Predictions:</b> baselines, what a trained model has to beat.</p>
+<ul class="baselines">
+<li><button type="button" class="link-button" data-popup="constant-velocity-popup">constant velocity</button></li>
+<li><button type="button" class="link-button" data-popup="kalman-popup">linear Kalman filter with fixed process variance</button></li>
+<li><button type="button" class="link-button" data-popup="kalman-popup">linear Kalman filter with speed-dependent process variance</button></li>
+<li>Unscented Kalman filter (TODO)</li>
+</ul>
+</div>
+
+{# The popups. The form closes a popup without script #}
+<dialog class="popup" id="constant-velocity-popup" aria-label="Constant velocity as baseline">
+<div class="popup-content">
+<div class="popup-head">
+<p><b>Constant velocity as baseline:</b> the car keeps the speed and direction it has at t.</p>
+<form method="dialog"><button class="popup-close" aria-label="Close">×</button></form>
+</div>
+<div class="popup-body">
+<p>As input it gets the last <i>n</i>&nbsp;=&nbsp;{{ velocity_steps }} positions <i>p</i><sub>1</sub>&nbsp;…&nbsp;<i>p</i><sub><i>n</i></sub>
+(x East and y North, in&nbsp;m). <i>p</i><sub><i>n</i></sub> is the position at t.</p>
+<p>It works in three steps:</p>
+<ol>
+<li>Velocity: the slope of the least-squares line through the positions, in metres per step:
+<p class="formula"><i>v</i> = Σ<sub><i>i</i></sub>&nbsp;(<i>i</i>&nbsp;−&nbsp;<i>ī</i>)&nbsp;(<i>p</i><sub><i>i</i></sub>&nbsp;−&nbsp;<i>p̄</i>)
+&nbsp;/&nbsp;Σ<sub><i>i</i></sub>&nbsp;(<i>i</i>&nbsp;−&nbsp;<i>ī</i>)²</p>
+<i>ī</i>&nbsp;=&nbsp;(<i>n</i>&nbsp;+&nbsp;1)&nbsp;/&nbsp;2 is the middle step, <i>p̄</i> the mean position.
+{% if velocity_steps == 3 %}With 3 positions this is <i>v</i>&nbsp;=&nbsp;(<i>p</i><sub>3</sub>&nbsp;−&nbsp;<i>p</i><sub>1</sub>)&nbsp;/&nbsp;2.{% endif %}</li>
+<li>Start point: the line at t. The line goes through <i>p̄</i> at the middle step, and t is (<i>n</i>&nbsp;−&nbsp;1)&nbsp;/&nbsp;2 steps later:
+<p class="formula"><i>p̂</i> = <i>p̄</i> + <i>v</i>&nbsp;·&nbsp;(<i>n</i>&nbsp;−&nbsp;1)&nbsp;/&nbsp;2</p></li>
+<li>Prediction for the steps <i>k</i>&nbsp;=&nbsp;1&nbsp;…&nbsp;{{ output_steps }} after t:
+<p class="formula"><i>μ</i><sub><i>k</i></sub> = <i>p̂</i> + <i>k</i>&nbsp;·&nbsp;<i>v</i></p></li>
+</ol>
+<p>As output we get μ only, no σ: this baseline does not say how sure it is.</p>
+</div>
+</div>
+</dialog>
+
+<dialog class="popup" id="kalman-popup" aria-label="Kalman filter as baseline">
+<div class="popup-content">
+<div class="popup-head">
 <p><b>Kalman filter as baseline:</b> as input it gets:</p>
-<div class="kalman-body">
+<form method="dialog"><button class="popup-close" aria-label="Close">×</button></form>
+</div>
+<div class="popup-body">
 <ul>
 <li>the estimate of the previous state and its covariance matrix</li>
 <li>the model: how the state changes over time</li>
@@ -25,4 +67,23 @@ and its next {{ output_steps }} positions ({{ "%.2f" | format(future_seconds) }}
 <p>If there is no measurement, step 2 is skipped, and the result is a pure <b>prediction</b>.</p>
 </div>
 </div>
+</dialog>
+
+<script>
+// open a popup; Esc closes it by itself, a click outside it here
+var popupButtons = document.querySelectorAll("button[data-popup]");
+for (var b = 0; b < popupButtons.length; b++) {
+    popupButtons[b].addEventListener("click", function (event) {
+        document.getElementById(event.currentTarget.dataset.popup).showModal();
+    });
+}
+var popups = document.querySelectorAll("dialog.popup");
+for (var d = 0; d < popups.length; d++) {
+    popups[d].addEventListener("click", function (event) {
+        if (event.target === event.currentTarget) {  // the dialog has no padding: only the backdrop hits it
+            event.currentTarget.close();
+        }
+    });
+}
+</script>
 {% endmacro %}

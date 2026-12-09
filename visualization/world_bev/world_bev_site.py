@@ -718,6 +718,7 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                                  output_steps=output_steps,
                                  past_seconds=(input_steps - 1) * samples.seconds_per_step,
                                  future_seconds=output_steps * samples.seconds_per_step,
+                                 velocity_steps=VELOCITY_STEPS,
                                  swatch_width=SWATCH_WIDTH,
                                  swatch_height=SWATCH_HEIGHT,
                                  map_svg=inline_svg(map_svg.svg),
@@ -784,7 +785,8 @@ def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], he
                                       input_steps=input_steps,
                                       output_steps=output_steps,
                                       past_seconds=(input_steps - 1) * samples.seconds_per_step,
-                                      future_seconds=output_steps * samples.seconds_per_step))
+                                      future_seconds=output_steps * samples.seconds_per_step,
+                                      velocity_steps=VELOCITY_STEPS))
     print(f"wrote {index_path} and {len(cards)} drive pages")
 
 
