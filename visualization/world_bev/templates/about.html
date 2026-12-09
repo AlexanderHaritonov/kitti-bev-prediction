@@ -36,6 +36,8 @@ Each sample is in the frame of its own car at t: x forward, y sideways.</p>
 <p>The drives are split: {{ split_drive_labels["test"] | join(", ") }} for test,
 {{ split_drive_labels["validation"] | join(", ") }} for validation,
 the other {{ split_drive_labels["training"] | length }} drives for training.</p>
+<p><a href="https://github.com/AlexanderHaritonov/kitti-bev-prediction/blob/master/SAMPLES.md">SAMPLES.md on GitHub</a>
+has the download and the code to score other prediction methods on these samples.</p>
 </details>
 
 <details id="methods">
@@ -143,7 +145,7 @@ The two Kalman filters predict the same μ, so their lines lie on top of each ot
 <h2 id="credits">Credits</h2>
 <ul>
 <li>Data: <a href="https://www.cvlibs.net/datasets/kitti/">KITTI</a>, Geiger et al., <i>Vision meets Robotics: The KITTI Dataset</i>, IJRR 2013.
-License <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>, also for the maps and scores on this site.</li>
+License <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA 3.0</a>, also for the samples, maps and scores on this site.</li>
 <li>Map zoom: <a href="https://github.com/bumbu/svg-pan-zoom">svg-pan-zoom</a>. Charts: <a href="https://matplotlib.org/">matplotlib</a>.</li>
 </ul>
 </div>

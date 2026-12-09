@@ -13,6 +13,8 @@
 <p class="lead"><b>Result:</b> on the test drive{{ "" if headline.test_drive_count == 1 else "s" }}, after {{ "%.2f" | format(headline.seconds_ahead) }}&nbsp;s
 the predicted position of a moving car is on average <b>{{ "%.2f" | format(headline.kalman_fde) }}&nbsp;m</b> off with the Kalman filter,
 and <b>{{ "%.2f" | format(headline.constant_velocity_fde) }}&nbsp;m</b> with constant velocity ({{ headline.sample_count }} samples).</p>
+<p><a href="https://github.com/AlexanderHaritonov/kitti-bev-prediction/blob/master/SAMPLES.md">SAMPLES.md on GitHub</a>
+has the download and the code to score other prediction methods on these samples.</p>
 {% endif %}
 </div>
 <p>A click on a drive opens the frame with the most turning cars.</p>

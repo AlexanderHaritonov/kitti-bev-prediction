@@ -1,4 +1,4 @@
-"""From mono_vs_stereo_vs_lidar/comparison.py (3D Ascension). Only filter_outliers, copied unchanged.
+"""From my 3D Ascension course work, mono_vs_stereo_vs_lidar/comparison.py, with snippets of the course code. Only filter_outliers, copied unchanged.
 """
 import numpy as np
 

@@ -1,4 +1,4 @@
-"""From mono_vs_stereo_vs_lidar/visualization.py (3D Ascension). Only depth_to_color and its color table, copied unchanged.
+"""From my 3D Ascension course work, mono_vs_stereo_vs_lidar/visualization.py, with snippets of the course code. Only depth_to_color and its color table, copied unchanged.
 """
 import numpy as np
 from matplotlib import colormaps

@@ -1,4 +1,4 @@
-"""From mono_vs_stereo_vs_lidar/stereo_2_depth.py (3D Ascension). Functions copied unchanged.
+"""From my 3D Ascension course work, mono_vs_stereo_vs_lidar/stereo_2_depth.py, with snippets of the course code. Functions copied unchanged.
 """
 import cv2
 import numpy as np

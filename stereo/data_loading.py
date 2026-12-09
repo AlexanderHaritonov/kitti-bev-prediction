@@ -1,4 +1,4 @@
-"""From mono_vs_stereo_vs_lidar/data_loading.py (3D Ascension). Only load_image, copied unchanged.
+"""From my 3D Ascension course work, mono_vs_stereo_vs_lidar/data_loading.py, with snippets of the course code. Only load_image, copied unchanged.
 """
 import cv2
 
