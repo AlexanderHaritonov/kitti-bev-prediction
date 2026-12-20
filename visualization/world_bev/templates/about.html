@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "legend.html" import legend %}
+{% from "popups.html" import popups %}
 {# About page: what the page holds and Thanks, always open (the intro is on the index page), then the data, the prediction methods, the scores, a table per split #}
 {# and the error charts per split and group, each a collapsible section (details), closed. Credits at the end, always open. #}
 {# Data: write_about_page() in world_bev_site.py. #}
@@ -44,14 +45,15 @@ has the download and the code to score other prediction methods on these samples
 <summary><h2>Prediction methods</h2></summary>
 <p>Use only the past positions of the car itself: no map, no lanes, no traffic lights, no other cars.</p>
 <dl>
-<dt>{{ predictor_names["constant_velocity"] }}</dt>
+{# a click on a name opens its popup (popups.html) #}
+<dt><button type="button" class="link-button" data-popup="constant-velocity-popup">{{ predictor_names["constant_velocity"] }}</button></dt>
 <dd>A straight line through the last {{ velocity_steps }} positions, fitted by least squares, and continued at the same speed. It predicts μ only, no σ.</dd>
-<dt>{{ predictor_names["kalman"] }}</dt>
+<dt><button type="button" class="link-button" data-popup="kalman-popup">{{ predictor_names["kalman"] }}</button></dt>
 <dd>A linear Kalman filter with a constant-velocity model.
 For each step it gives the mean position μ and its uncertainty σ, forward and sideways.
 The process variance says how much the velocity can change in one step.
 Its values, and the measurement variance, were picked by a grid search for the lowest NLL on the training drives.</dd>
-<dt>{{ predictor_names["kalman_speed"] }}</dt>
+<dt><button type="button" class="link-button" data-popup="kalman-speed-popup">{{ predictor_names["kalman_speed"] }}</button></dt>
 <dd>The process variance of the predicted steps depends on the filter's speed at t. There are three speed groups: standing (under {{ "%g" | format(slow_from_speed) }}&nbsp;m/s),
 slow ({{ "%g" | format(slow_from_speed) }} to {{ "%g" | format(fast_from_speed) }}&nbsp;m/s) and fast ({{ "%g" | format(fast_from_speed) }}&nbsp;m/s and more). Each group has its own values.</dd>
 </dl>
@@ -149,6 +151,7 @@ License <a href="https://creativecommons.org/licenses/by-nc-sa/3.0/">CC BY-NC-SA
 <li>Map zoom: <a href="https://github.com/bumbu/svg-pan-zoom">svg-pan-zoom</a>. Charts: <a href="https://matplotlib.org/">matplotlib</a>.</li>
 </ul>
 </div>
+{{ popups(input_steps, output_steps, seconds_per_step, velocity_steps, slow_from_speed, fast_from_speed) }}
 <script>
 // A link to a section, or to a term in it (about.html#metrics, #nll), opens the section.
 // Not all browsers open a closed details for a link.

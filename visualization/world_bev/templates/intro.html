@@ -1,11 +1,10 @@
 {# The intro of the site, on several pages: short items, each with a bold label. #}
 {# .lead: larger and darker (style.css) #}
 {# The steps and seconds of a sample: from world_bev_site.py, as on the About page #}
-{# velocity_steps: positions in the line fit of constant velocity (evaluation/constant_baselines.py) #}
-{% from "popup_constant_velocity.html" import constant_velocity_popup %}
-{% from "popup_kalman.html" import kalman_popup %}
+{# velocity_steps, slow_from_speed, fast_from_speed: for the popups (popups.html) #}
+{% from "popups.html" import popups %}
 
-{% macro intro(input_steps, output_steps, past_seconds, future_seconds, velocity_steps) %}
+{% macro intro(input_steps, output_steps, past_seconds, future_seconds, velocity_steps, slow_from_speed, fast_from_speed) %}
 <p class="lead"><b>What:</b> car tracks from the KITTI dataset in bird's-eye view (BEV), and predictions of where each car will be next.</p>
 <p class="lead"><b>Sample:</b> one car at one moment. Its last {{ input_steps }} positions ({{ "%.2f" | format(past_seconds) }}&nbsp;s) are the input,
 and its next {{ output_steps }} positions ({{ "%.2f" | format(future_seconds) }}&nbsp;s) are the truth the prediction is compared with.</p>
@@ -16,32 +15,10 @@ and its next {{ output_steps }} positions ({{ "%.2f" | format(future_seconds) }}
 <ul class="baselines">
 <li><button type="button" class="link-button" data-popup="constant-velocity-popup">constant velocity</button></li>
 <li><button type="button" class="link-button" data-popup="kalman-popup">linear Kalman filter with fixed process variance</button></li>
-<li><button type="button" class="link-button" data-popup="kalman-popup">linear Kalman filter with speed-dependent process variance</button></li>
+<li><button type="button" class="link-button" data-popup="kalman-speed-popup">linear Kalman filter with speed-dependent process variance</button></li>
 <li>Unscented Kalman filter (TODO)</li>
 </ul>
 </div>
 
-{# The popups: one file each #}
-{% set seconds_per_step = future_seconds / output_steps %}
-{{ constant_velocity_popup(velocity_steps, output_steps, seconds_per_step) }}
-
-{{ kalman_popup(input_steps, output_steps, seconds_per_step) }}
-
-<script>
-// open a popup; Esc closes it by itself, a click outside it here
-var popupButtons = document.querySelectorAll("button[data-popup]");
-for (var b = 0; b < popupButtons.length; b++) {
-    popupButtons[b].addEventListener("click", function (event) {
-        document.getElementById(event.currentTarget.dataset.popup).showModal();
-    });
-}
-var popups = document.querySelectorAll("dialog.popup");
-for (var d = 0; d < popups.length; d++) {
-    popups[d].addEventListener("click", function (event) {
-        if (event.target === event.currentTarget) {  // the dialog has no padding: only the backdrop hits it
-            event.currentTarget.close();
-        }
-    });
-}
-</script>
+{{ popups(input_steps, output_steps, future_seconds / output_steps, velocity_steps, slow_from_speed, fast_from_speed) }}
 {% endmacro %}

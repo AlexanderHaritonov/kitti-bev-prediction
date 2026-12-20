@@ -1,6 +1,6 @@
 """Static website of the world BEV maps: an index page with one thumbnail per drive, and one page per drive.
 
-The index page also has the intro, the Kalman filter (templates/intro.html) and a headline result.
+The index page also has the intro with the popups of the baselines (templates/intro.html, popups.html) and a headline result.
 
 A drive page shows the map, zoomable (svg-pan-zoom). A selector on the page shows the map
 in one of its modes: the whole drive, or one frame with the predictions made at that frame.
@@ -719,6 +719,8 @@ def write_drive_page(drive: str, all_tracks: list[VehicleTrack], samples: Sample
                                  past_seconds=(input_steps - 1) * samples.seconds_per_step,
                                  future_seconds=output_steps * samples.seconds_per_step,
                                  velocity_steps=VELOCITY_STEPS,
+                                 slow_from_speed=SLOW_FROM_SPEED,
+                                 fast_from_speed=FAST_FROM_SPEED,
                                  swatch_width=SWATCH_WIDTH,
                                  swatch_height=SWATCH_HEIGHT,
                                  map_svg=inline_svg(map_svg.svg),
@@ -786,7 +788,9 @@ def write_index_page(index_template: jinja2.Template, cards: list[DriveCard], he
                                       output_steps=output_steps,
                                       past_seconds=(input_steps - 1) * samples.seconds_per_step,
                                       future_seconds=output_steps * samples.seconds_per_step,
-                                      velocity_steps=VELOCITY_STEPS))
+                                      velocity_steps=VELOCITY_STEPS,
+                                      slow_from_speed=SLOW_FROM_SPEED,
+                                      fast_from_speed=FAST_FROM_SPEED))
     print(f"wrote {index_path} and {len(cards)} drive pages")
 
 

@@ -1,13 +1,21 @@
-{# Popup of the Kalman filter baseline, opened from the intro (intro.html). #}
-{# Both variants: fixed process variance (evaluation/kalman.py, evaluation/kalman_baseline.py), #}
-{# and speed-dependent process variance after t (evaluation/kalman_speed_baseline.py). #}
+{# Popup of a Kalman filter baseline, in popups.html. #}
+{# variant "fixed": fixed process variance (evaluation/kalman.py, evaluation/kalman_baseline.py), id kalman-popup. #}
+{# variant "speed": speed-dependent process variance after t (evaluation/kalman_speed_baseline.py), id kalman-speed-popup. #}
+{# slow_from_speed, fast_from_speed: m/s, the limits of the speed groups, only for "speed" #}
 {# Rules: popup.css, popup_kalman.css (.matrix). The form closes the popup without script #}
 
-{% macro kalman_popup(input_steps, output_steps, seconds_per_step) %}
-<dialog class="popup" id="kalman-popup" aria-label="Kalman filter as baseline">
+{% macro kalman_popup(variant, input_steps, output_steps, seconds_per_step, slow_from_speed, fast_from_speed) %}
+{% if variant == "speed" %}
+{% set popup_id = "kalman-speed-popup" %}
+{% set popup_title = "Linear Kalman filter with speed-dependent process variance" %}
+{% else %}
+{% set popup_id = "kalman-popup" %}
+{% set popup_title = "Linear Kalman filter with fixed process variance" %}
+{% endif %}
+<dialog class="popup" id="{{ popup_id }}" aria-label="{{ popup_title }}">
 <div class="popup-content">
 <div class="popup-head">
-<p><b>Kalman filter as baseline</b></p>
+<p><b>{{ popup_title }}</b></p>
 <form method="dialog"><button class="popup-close" aria-label="Close">×</button></form>
 </div>
 <div class="popup-body">
@@ -31,7 +39,11 @@ the position in&nbsp;m and the velocity in&nbsp;m per step, x forward and y side
 <span><i>q</i><sub>f</sub>/2</span><span>0</span><span><i>q</i><sub>f</sub></span><span>0</span>
 <span>0</span><span><i>q</i><sub>s</sub>/2</span><span>0</span><span><i>q</i><sub>s</sub></span>
 </span></p>
-Picked by a grid search for the lowest NLL.</li>
+{% if variant == "speed" %}
+Picked by a grid search for the lowest NLL: one <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub> before t, and one for each speed group after t.
+{% else %}
+One <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub> for all cars and steps, picked by a grid search for the lowest NLL.
+{% endif %}</li>
 <li>a new measurement <b><i>z</i></b>&nbsp;=&nbsp;(<i>p</i><sub>x</sub>,&nbsp;<i>p</i><sub>y</sub>), with the measurement noise <i>R</i>&nbsp;=&nbsp;<i>r</i>&nbsp;<i>I</i>.
 <p class="formula"><i>H</i> = <span class="matrix" style="grid-template-columns: repeat(4, auto)">
 <span>1</span><span>0</span><span>0</span><span>0</span>
@@ -45,22 +57,31 @@ Picked by a grid search for the lowest NLL.</li>
 <p class="formula"><b><i>x</i></b><sup>−</sup> = <i>F</i>&nbsp;<b><i>x</i></b>, &nbsp;&nbsp;
 <i>P</i><sup>−</sup> = <i>F</i>&nbsp;<i>P</i>&nbsp;<i>F</i><sup>T</sup> + <i>Q</i></p></li>
 <li><b>Correction:</b> we move the prediction toward the measurement.
-<p class="formula"><i>K</i> = <i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup>&nbsp;(<i>H</i>&nbsp;<i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup> + <i>R</i>)<sup>−1</sup></p>
+<p class="formula">the Kalman gain <i>K</i> = <i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup>&nbsp;(<i>H</i>&nbsp;<i>P</i><sup>−</sup>&nbsp;<i>H</i><sup>T</sup> + <i>R</i>)<sup>−1</sup></p>
+As output we get a new estimate and a new covariance matrix.
 <p class="formula"><b><i>x</i></b> = <b><i>x</i></b><sup>−</sup> + <i>K</i>&nbsp;(<b><i>z</i></b> − <i>H</i>&nbsp;<b><i>x</i></b><sup>−</sup>), &nbsp;&nbsp;
-<i>P</i> = (<i>I</i> − <i>K</i>&nbsp;<i>H</i>)&nbsp;<i>P</i><sup>−</sup></p>
-<i>K</i> is the Kalman gain.</li>
+<i>P</i> = (<i>I</i> − <i>K</i>&nbsp;<i>H</i>)&nbsp;<i>P</i><sup>−</sup></p></li>
 </ol>
-<p>As output we get a new estimate and a new covariance matrix.</p>
 <p><b>If there is no measurement, the result is a pure prediction</b>.</p>
 <hr>
-<p>In this baseline the filter starts from the first two input positions and does both steps for each of the other {{ input_steps - 2 }}, up to t.
-Then it does only step 1, {{ output_steps }} times. At each of these steps μ is the position in <b><i>x</i></b>, and
+<ul>
+<li><b>Up to t:</b> start from the first 2 input positions, then do prediction and correction for each of the other {{ input_steps - 2 }}.</li>
+<li><b>After t:</b> only prediction, {{ output_steps }} times, once per output step.</li>
+<li><b>Result at each output step:</b> μ = the position in <b><i>x</i></b>,
 <span class="nowrap">σ<sub>x</sub>&nbsp;=&nbsp;√(<i>P</i><sub>11</sub>&nbsp;+&nbsp;<i>r</i>),</span>
-<span class="nowrap">σ<sub>y</sub>&nbsp;=&nbsp;√(<i>P</i><sub>22</sub>&nbsp;+&nbsp;<i>r</i>):</span>
-<i>r</i> because the true positions are measured too.</p>
-<p>With speed-dependent process variance, these {{ output_steps }} steps use the <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub>
-of the car's speed group at t: standing, slow or fast. Before t, both variants use the same <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub>,
+<span class="nowrap">σ<sub>y</sub>&nbsp;=&nbsp;√(<i>P</i><sub>22</sub>&nbsp;+&nbsp;<i>r</i>).</span></li>
+</ul>
+{% if variant == "speed" %}
+<p>These {{ output_steps }} steps use the <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub> of the car's speed group,
+by the speed in the estimate <b><i>x</i></b> at t:</p>
+<ul>
+<li>standing: under {{ "%g" | format(slow_from_speed) }}&nbsp;m/s</li>
+<li>slow: {{ "%g" | format(slow_from_speed) }} to {{ "%g" | format(fast_from_speed) }}&nbsp;m/s</li>
+<li>fast: {{ "%g" | format(fast_from_speed) }}&nbsp;m/s and more</li>
+</ul>
+<p>Before t, it uses the same <i>q</i><sub>f</sub>, <i>q</i><sub>s</sub> as the Kalman filter with fixed process variance,
 so μ is the same, only σ differs.</p>
+{% endif %}
 </div>
 <div class="popup-footer">
 <dl>

@@ -1,0 +1,32 @@
+{# The popups of the baselines, one file each, and the script that opens them. #}
+{# On the intro (intro.html) and the About page. A button with data-popup opens the popup with that id. #}
+{# velocity_steps: positions in the line fit of constant velocity (evaluation/constant_baselines.py) #}
+{# slow_from_speed, fast_from_speed: m/s, the speed groups of the speed-dependent Kalman filter #}
+{% from "popup_constant_velocity.html" import constant_velocity_popup %}
+{% from "popup_kalman.html" import kalman_popup %}
+
+{% macro popups(input_steps, output_steps, seconds_per_step, velocity_steps, slow_from_speed, fast_from_speed) %}
+{{ constant_velocity_popup(velocity_steps, output_steps, seconds_per_step) }}
+
+{{ kalman_popup("fixed", input_steps, output_steps, seconds_per_step, slow_from_speed, fast_from_speed) }}
+
+{{ kalman_popup("speed", input_steps, output_steps, seconds_per_step, slow_from_speed, fast_from_speed) }}
+
+<script>
+// open a popup; Esc closes it by itself, a click outside it here
+var popupButtons = document.querySelectorAll("button[data-popup]");
+for (var b = 0; b < popupButtons.length; b++) {
+    popupButtons[b].addEventListener("click", function (event) {
+        document.getElementById(event.currentTarget.dataset.popup).showModal();
+    });
+}
+var popups = document.querySelectorAll("dialog.popup");
+for (var d = 0; d < popups.length; d++) {
+    popups[d].addEventListener("click", function (event) {
+        if (event.target === event.currentTarget) {  // the dialog has no padding: only the backdrop hits it
+            event.currentTarget.close();
+        }
+    });
+}
+</script>
+{% endmacro %}
