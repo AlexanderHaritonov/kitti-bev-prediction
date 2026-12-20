@@ -14,7 +14,7 @@ import numpy as np
 from data_model.data_classes import Prediction, Predictions
 from data_model.predictions_io import predictions_path, save_predictions
 from data_model.samples_io import read_samples
-from evaluation.kalman import Kalman
+from evaluation.linear_kalman import LinearKalman
 from evaluation.kalman_baseline import (ConstantVarianceKalmanPredictor, MEASUREMENT_VARIANCE,
                                         FORWARD_PROCESS_VARIANCE, SIDEWAYS_PROCESS_VARIANCE)
 
@@ -69,7 +69,7 @@ class SpeedDependentKalmanPredictor:
                                                               speed_groups.fast.forward,
                                                               speed_groups.fast.sideways)
 
-    def speed_group_at_t(self, estimate: Kalman.Estimate) -> str:
+    def speed_group_at_t(self, estimate: LinearKalman.Estimate) -> str:
         """"standing", "slow" or "fast", from the velocity of the estimate at t."""
         speed = float(np.linalg.norm(estimate.velocity)) / self.speed_groups.seconds_per_step  # m/s
         if speed < self.speed_groups.slow_from_speed:

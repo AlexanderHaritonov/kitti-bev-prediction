@@ -12,7 +12,7 @@ import numpy as np
 from data_model.data_classes import Prediction, Predictions
 from data_model.predictions_io import predictions_path, save_predictions
 from data_model.samples_io import read_samples
-from evaluation.kalman import Kalman
+from evaluation.linear_kalman import LinearKalman
 
 # obtained from best NLL (negative log-likelihood) on training set, from evaluation/kalman_sweep.py
 MEASUREMENT_VARIANCE = 0.0001  # m²
@@ -30,9 +30,9 @@ class ConstantVarianceKalmanPredictor:
         self.measurement_variance = measurement_variance
         self.forward_process_variance = forward_process_variance
         self.sideways_process_variance = sideways_process_variance
-        self.kalman = Kalman(measurement_variance, forward_process_variance, sideways_process_variance)
+        self.kalman = LinearKalman(measurement_variance, forward_process_variance, sideways_process_variance)
 
-    def filter_past(self, past: np.ndarray) -> Kalman.Estimate:
+    def filter_past(self, past: np.ndarray) -> LinearKalman.Estimate:
         """Filter the past positions of one sample. Returns the estimate at t.
 
         past: (input steps, 3), x, y, yaw in the car frame at t. At least 2 steps. Yaw is not used.
@@ -51,14 +51,14 @@ class ConstantVarianceKalmanPredictor:
             [r, 0, 2 * r, 0    ],
             [0, r, 0,     2 * r],
         ])
-        estimate = Kalman.Estimate(state, covariance)
+        estimate = LinearKalman.Estimate(state, covariance)
 
         for step in range(2, input_steps):
             predicted_estimate = self.kalman.predict(estimate)
             estimate = self.kalman.update(predicted_estimate, positions[step])
         return estimate
 
-    def predict_future(self, estimate: Kalman.Estimate, output_steps: int) -> Prediction:
+    def predict_future(self, estimate: LinearKalman.Estimate, output_steps: int) -> Prediction:
         """Predict output_steps steps from the estimate at t.
 
         Returns Prediction with mu and sigma, both (output_steps, 2): x, y in the car frame at t.

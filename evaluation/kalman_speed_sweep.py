@@ -16,7 +16,7 @@ import numpy as np
 
 from data_model.data_classes import Samples
 from data_model.samples_io import read_samples
-from evaluation.kalman import Kalman
+from evaluation.linear_kalman import LinearKalman
 from evaluation.kalman_baseline import (ConstantVarianceKalmanPredictor, MEASUREMENT_VARIANCE,
                                         FORWARD_PROCESS_VARIANCE, SIDEWAYS_PROCESS_VARIANCE)
 from evaluation.kalman_speed_baseline import (ProcessVariances, SpeedGroups, SpeedDependentKalmanPredictor,
@@ -43,7 +43,7 @@ def speed_groups_with(seconds_per_step: float,
                        fast=fast)
 
 
-def filtered_past(samples: Samples) -> tuple[list[Kalman.Estimate], np.ndarray]:
+def filtered_past(samples: Samples) -> tuple[list[LinearKalman.Estimate], np.ndarray]:
     """Estimate at t and speed group name of each sample. The q of the output steps is not used here."""
     speed_groups = speed_groups_with(samples.seconds_per_step,
                                      STANDING_PROCESS_VARIANCES,
@@ -63,7 +63,7 @@ def filtered_past(samples: Samples) -> tuple[list[Kalman.Estimate], np.ndarray]:
     return estimates, np.array(groups)
 
 
-def future_predictions(estimates: list[Kalman.Estimate],
+def future_predictions(estimates: list[LinearKalman.Estimate],
                        output_steps: int,
                        forward_process_variance: float,
                        sideways_process_variance: float) -> tuple[np.ndarray, np.ndarray]:

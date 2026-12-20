@@ -1,7 +1,7 @@
 from dataclasses import dataclass
 import numpy as np
 
-class Kalman:
+class LinearKalman:
     def __init__(self, measurement_variance: float,
                  forward_process_variance: float, sideways_process_variance: float):
         self.measurement_noise = np.array(
@@ -51,7 +51,7 @@ class Kalman:
         new_state = self.motion_model @ estimate.state
         new_covariance = self.motion_model @ estimate.covariance @ self.motion_model.T + self.process_noise
 
-        return Kalman.Estimate(new_state, new_covariance)
+        return LinearKalman.Estimate(new_state, new_covariance)
 
     def gain(self, estimate: Estimate) -> np.ndarray:
         # H P Hᵀ + R
@@ -74,7 +74,7 @@ class Kalman:
         new_state = prediction.state + K @ residual
         new_covariance = (np.identity(4) - K @ self.measurement_model) @ prediction.covariance
 
-        return Kalman.Estimate(new_state, new_covariance)
+        return LinearKalman.Estimate(new_state, new_covariance)
 
 
 '''
@@ -107,5 +107,5 @@ class Kalman:
             [posx_vely, posy_vely, velx_vely, vely_vely],
         ])
 
-        return Kalman.Estimate(new_state, new_covariance)
+        return LinearKalman.Estimate(new_state, new_covariance)
 '''
