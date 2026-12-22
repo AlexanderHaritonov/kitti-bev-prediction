@@ -2,18 +2,13 @@ from dataclasses import dataclass
 import numpy as np
 
 
+@dataclass
 class Ukf:
     """Unscented Kalman filter with a CTRV model (constant turn rate and velocity). One step is one frame."""
-
-    def __init__(self,
-                 measurement_variance: float,
-                 yaw_measurement_variance: float,
-                 acceleration_variance: float,
-                 turn_acceleration_variance: float):
-        self.measurement_variance = measurement_variance
-        self.yaw_measurement_variance = yaw_measurement_variance
-        self.acceleration_variance = acceleration_variance
-        self.turn_acceleration_variance = turn_acceleration_variance
+    measurement_variance: float
+    yaw_measurement_variance: float
+    acceleration_variance: float
+    turn_acceleration_variance: float
 
     @dataclass
     class Estimate:
