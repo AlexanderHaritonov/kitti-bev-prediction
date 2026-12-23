@@ -36,6 +36,13 @@ class Ukf:
 
         return np.array([new_px, new_py, speed, heading + turn_rate, turn_rate])
 
+    # picks px, py, heading out of the state
+    measurement_model = np.array([
+        [1, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0],
+        [0, 0, 0, 1, 0],
+    ])
+
     def predict(self, estimate: Estimate) -> Estimate:
         raise NotImplementedError
 
